@@ -20,6 +20,3 @@ __pycache__/
 # published separately on the gh-pages branch (its history is the publish record)
 site/
 .pages/
-# React app
-node_modules/
-dashboard-app/public/data
