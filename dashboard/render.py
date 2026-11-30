@@ -1,14 +1,19 @@
-"""Render the daily ops dashboard as a static HTML page.
+"""Render the daily ops dashboard: a static HTML page and a JSON file for the React app.
 
-Reads the mart directly (kpi_daily, kpi_weekly, dq_daily) - no CSV in between - and bakes the
-numbers into site/days/<date>.html. The archive (site/index.html) is rebuilt from the files on disk,
-and the git history of site/ is the record of what was published each day.
+Reads the mart directly (kpi_daily, kpi_weekly, dq_daily) - no CSV in between - and writes
+  site/days/<date>.html   static page (kept as the original, template-stamped record)
+  site/data/<date>.json   the same day's numbers for the React app (site/index.html)
+  site/data/days.json     list of published days (newest first) with their status
+  site/archive.html       list of the static pages
+A blocked day's JSON carries the quality results only, never KPIs - the gate holds in both outputs.
+The git history of the gh-pages branch is the record of what was published each day.
 
     python -m dashboard.render --date 2020-12-17
     python -m dashboard.render --date 2021-01-26 --dataset ga4_mart_test      # incident replay
     python -m dashboard.render --date 2020-12-17 --blocked-reason "dbt test failed: dq6_segment_sums"
 """
 import argparse
+import json
 import math
 import os
 from datetime import date
@@ -270,8 +275,64 @@ def env() -> Environment:
 
 
 def write_index(site: Path) -> None:
+    """Archive of the static pages. site/index.html belongs to the React app."""
     days = sorted((p.stem for p in (site / "days").glob("*.html")), reverse=True)
-    (site / "index.html").write_text(env().get_template("index.html.j2").render(days=days), encoding="utf-8")
+    (site / "archive.html").write_text(env().get_template("index.html.j2").render(days=days), encoding="utf-8")
+
+
+# ---------- JSON for the React app ----------
+SEGMENT_KEYS = {("all", "all"): "all", ("device", "desktop"): "desktop", ("device", "mobile"): "mobile",
+                ("visitor", "new"): "new", ("visitor", "returning"): "returning"}
+KPI_FIELDS = ["sessions", "orders", "revenue", "order_cr", "aov", "view_sessions", "checkout_sessions",
+              "checkout_with_cart", "checkout_direct", "purchase_sessions", "view_rate", "view_to_checkout",
+              "checkout_to_purchase", "direct_checkout_share", "cart_sessions", "cart_rate", "new_session_share",
+              "revenue_wow", "orders_wow", "sessions_wow", "order_cr_wow", "aov_wow",
+              "revenue_avg7", "sessions_avg7", "orders_avg7", "order_cr_avg7", "aov_avg7", "avg7_valid_days"]
+
+
+def load_json_data(bq: bigquery.Client, dataset: str, d: date) -> dict:
+    """Like load(), but every segment - the React app filters by segment in the browser."""
+    ds = f"`{PROJECT}.{dataset}`"
+    trend = rows(bq, f"""
+        SELECT kpi_date, segment_type, segment_value, revenue, revenue_avg7, sessions, orders, order_cr, aov
+        FROM {ds}.kpi_daily
+        WHERE kpi_date BETWEEN DATE_SUB(@d, INTERVAL 27 DAY) AND @d
+        ORDER BY kpi_date""", d=d)
+    weekly = rows(bq, f"""
+        SELECT week_start, week_end, segment_type, segment_value, sessions, orders, revenue, order_cr, aov
+        FROM {ds}.kpi_weekly
+        WHERE week_end < @d AND week_start >= DATE_SUB(@d, INTERVAL 63 DAY)   -- completed weeks only
+        ORDER BY week_start""", d=d)
+    return {"trend": trend, "weekly": weekly}
+
+
+def build_json(view: dict, data: dict, extra: dict) -> dict:
+    """The day's payload. Reuses build_view()'s gate decision so HTML and JSON always agree."""
+    out = {"date": view["date"].isoformat(), "weekday": view["weekday"], "status": view["overall"],
+           "blocked_reason": view["blocked_reason"],
+           "dq": [{k: r[k] for k in ("id", "name", "value", "num", "den", "label", "tone", "detail")} for r in view["dq"]]}
+    if view["overall"] == "block":
+        return out                                       # gate: no KPI numbers for a blocked day
+    seg = lambda r: SEGMENT_KEYS[(r["segment_type"], r["segment_value"])]
+    out["segments"] = {SEGMENT_KEYS[k]: {f: r.get(f) for f in KPI_FIELDS} for k, r in data["kpi"].items()}
+    out["trend"], out["weekly"] = {}, {}
+    for r in extra["trend"]:
+        out["trend"].setdefault(seg(r), []).append({"d": r["kpi_date"].isoformat(), **{f: r[f] for f in ("revenue", "revenue_avg7", "sessions", "orders", "order_cr", "aov")}})
+    for r in extra["weekly"]:
+        out["weekly"].setdefault(seg(r), []).append({"start": r["week_start"].isoformat(), "end": r["week_end"].isoformat(), **{f: r[f] for f in ("sessions", "orders", "revenue", "order_cr", "aov")}})
+    return out
+
+
+def write_json(site: Path, payload: dict) -> Path:
+    data_dir = site / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    out = data_dir / f"{payload['date']}.json"
+    out.write_text(json.dumps(payload, ensure_ascii=False, default=float), encoding="utf-8")
+    days = []
+    for p in sorted(data_dir.glob("????-??-??.json"), reverse=True):
+        days.append({"date": p.stem, "status": json.loads(p.read_text(encoding="utf-8"))["status"]})
+    (data_dir / "days.json").write_text(json.dumps(days, ensure_ascii=False), encoding="utf-8")
+    return out
 
 
 def main() -> None:
@@ -285,11 +346,15 @@ def main() -> None:
 
     site = Path(args.site)
     (site / "days").mkdir(parents=True, exist_ok=True)
-    view = build_view(load(client(), args.dataset, args.date), args.date, args.blocked_reason)
+    bq = client()
+    data = load(bq, args.dataset, args.date)
+    view = build_view(data, args.date, args.blocked_reason)
     out = site / "days" / f"{args.date.isoformat()}.html"
     out.write_text(env().get_template("dashboard.html.j2").render(v=view), encoding="utf-8")
     write_index(site)
-    print(f"{out}  [{view['overall']}]")
+    extra = load_json_data(bq, args.dataset, args.date) if view["overall"] != "block" else {}
+    js = write_json(site, build_json(view, data, extra))
+    print(f"{out} + {js.name}  [{view['overall']}]")
 
 
 if __name__ == "__main__":

@@ -91,6 +91,9 @@ def ga4_ops_daily():
     # so the sensor re-checks every 10 minutes (reschedule mode frees the worker slot between checks)
     # and gives up after 6 hours -> render_blocked publishes "검수 실패 (원천 미도착)".
     # An empty table that did arrive is caught later by DQ1 in dq_daily.
+    # retries: a network error while checking (e.g. an SSL drop) is not "the data did not arrive" -
+    # one such error on 2026-11-29 failed a whole day before this was added. A real timeout still
+    # fails, because the timeout is measured from the first attempt.
     check_raw = BigQueryTableExistenceSensor(
         task_id="check_raw",
         project_id="bigquery-public-data",
@@ -100,7 +103,8 @@ def ga4_ops_daily():
         mode="reschedule",
         poke_interval=int(os.environ.get("GA4_RAW_POKE_SECONDS", 600)),
         timeout=int(os.environ.get("GA4_RAW_TIMEOUT_SECONDS", 6 * 3600)),
-        retries=0,
+        retries=3,
+        retry_delay=timedelta(minutes=5),
     )
 
     vars_ = "--vars '{run_date: \"{{ " + X + "['data_date'] }}\"}' --target {{ " + X + "['target'] }}"
