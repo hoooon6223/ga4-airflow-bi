@@ -2,7 +2,7 @@
 
     cd dbt && GCP_KEYFILE=~/.gcp/<key>.json ../.venv/bin/python verify_semantic_layer.py [--target test]
 
-1) 날짜 × 구분(전체·기기·신규/재방문)마다 K01~K05가 kpi_daily와 같은가 (건수는 정확히, 금액·비율은 반올림 오차만)
+1) 날짜 × 구분(전체·기기·신규/재방문)마다 K01~K07, F10~F12가 kpi_daily와 같은가 (건수는 정확히, 금액·비율은 반올림 오차만)
 2) 기간 합계가 f_orders(주문 원장)를 직접 합한 값과 같은가 - f_sessions를 거치지 않는 독립 경로
 3) 기간 합계가 docs/03의 기준 숫자와 같은가 (백필 11/30~1/10, 운영 기간 56일)
 하나라도 어긋나면 종료 코드 1.
@@ -26,7 +26,9 @@ SEGMENTS = {  # kpi_daily segment_type -> mf group-by
     "device": "session_day__device_group",
     "visitor": "session_day__visitor_type",
 }
-METRICS = ["revenue", "orders", "sessions", "order_conversion_rate", "aov"]
+METRICS = ["revenue", "orders", "sessions", "order_conversion_rate", "aov",
+           "purchase_session_conversion_rate", "orders_per_purchase_session",
+           "view_rate", "view_to_checkout", "checkout_to_purchase"]
 
 
 def mf_query(group_by, target):
@@ -56,7 +58,9 @@ def main():
     bq = bigquery.Client.from_service_account_json(os.environ["GCP_KEYFILE"], project=PROJECT)
 
     kpi = {}
-    for r in bq.query(f"""select cast(kpi_date as string) d, segment_type t, segment_value v, sessions, orders, revenue
+    for r in bq.query(f"""select cast(kpi_date as string) d, segment_type t, segment_value v, sessions, orders, revenue,
+                                 view_sessions, checkout_sessions, purchase_sessions,
+                                 view_rate, view_to_checkout, checkout_to_purchase
                           from `{PROJECT}.{dataset}.kpi_daily`
                           where kpi_date between '2020-11-30' and '2021-01-24'""").result():
         kpi[(r.d, r.t, r.v)] = r
@@ -76,10 +80,17 @@ def main():
                 continue
             cr = k.orders / k.sessions if k.sessions else None
             aov = k.revenue / k.orders if k.orders else None
+            ps_cr = k.purchase_sessions / k.sessions if k.sessions else None
+            opps = k.orders / k.purchase_sessions if k.purchase_sessions else None
             for name, mv, kv, tol in [("sessions", row["sessions"], k.sessions, 0), ("orders", row["orders"], k.orders, 0),
                                       ("revenue", row["revenue"], k.revenue, 0.005),
                                       ("order_conversion_rate", row["order_conversion_rate"], cr, 1e-9),
-                                      ("aov", row["aov"], aov, 1e-6)]:
+                                      ("aov", row["aov"], aov, 1e-6),
+                                      ("purchase_session_conversion_rate", row["purchase_session_conversion_rate"], ps_cr, 1e-9),
+                                      ("orders_per_purchase_session", row["orders_per_purchase_session"], opps, 1e-9),
+                                      ("view_rate", row["view_rate"], k.view_rate, 1e-9),
+                                      ("view_to_checkout", row["view_to_checkout"], k.view_to_checkout, 1e-9),
+                                      ("checkout_to_purchase", row["checkout_to_purchase"], k.checkout_to_purchase, 1e-9)]:
                 checked += 1
                 if not close(mv, kv, tol):
                     errors.append(f"{key} {name}: mf={mv} kpi_daily={kv}")

@@ -1,4 +1,4 @@
-# 시멘틱 레이어 (MetricFlow). 지표 정의는 docs/02_metric_definitions.md K01~K05를 따른다.
+# 시멘틱 레이어 (MetricFlow). 지표 정의는 docs/02_metric_definitions.md K01~K07, F10~F12를 따른다.
 # 매일 게시되는 숫자는 kpi_daily가 만든다. 여기 정의는 분석용 조회(mf query)와 대조 검증용이다.
 version: 2
 
@@ -39,6 +39,15 @@ semantic_models:
         agg: sum
       - name: revenue
         agg: sum
+      - name: view_sessions
+        agg: sum
+        expr: "case when has_view_item then 1 else 0 end"
+      - name: checkout_sessions
+        agg: sum
+        expr: "case when has_begin_checkout then 1 else 0 end"
+      - name: purchase_sessions
+        agg: sum
+        expr: "case when has_valid_order then 1 else 0 end"
 
 metrics:
   - name: revenue
@@ -73,3 +82,53 @@ metrics:
     type_params:
       numerator: revenue
       denominator: orders
+  - name: view_sessions
+    label: 상품 조회 세션 (F01)
+    type: simple
+    type_params:
+      measure: view_sessions
+  - name: checkout_sessions
+    label: 결제 시작 세션 (F02)
+    type: simple
+    type_params:
+      measure: checkout_sessions
+  - name: purchase_sessions
+    label: 구매 세션 (F03)
+    type: simple
+    type_params:
+      measure: purchase_sessions
+  - name: purchase_session_conversion_rate
+    label: 구매 세션 전환율 (K06, 제품팀 KPI)
+    description: 구매 세션 수 ÷ 세션 수. 퍼널 세 단계(F10 × F11 × F12)의 곱과 같다.
+    type: ratio
+    type_params:
+      numerator: purchase_sessions
+      denominator: sessions
+  - name: orders_per_purchase_session
+    label: 구매 세션당 주문 수 (K07)
+    description: 주문 수 ÷ 구매 세션 수. K06 × K07 = 주문 전환율(K04).
+    type: ratio
+    type_params:
+      numerator: orders
+      denominator: purchase_sessions
+  - name: view_rate
+    label: 상품 조회율 (F10)
+    description: 상품 조회 세션 ÷ 세션.
+    type: ratio
+    type_params:
+      numerator: view_sessions
+      denominator: sessions
+  - name: view_to_checkout
+    label: 조회 → 결제 시작 (F11)
+    description: 결제 시작 세션 ÷ 상품 조회 세션.
+    type: ratio
+    type_params:
+      numerator: checkout_sessions
+      denominator: view_sessions
+  - name: checkout_to_purchase
+    label: 결제 시작 → 구매 (F12)
+    description: 구매 세션 ÷ 결제 시작 세션.
+    type: ratio
+    type_params:
+      numerator: purchase_sessions
+      denominator: checkout_sessions
