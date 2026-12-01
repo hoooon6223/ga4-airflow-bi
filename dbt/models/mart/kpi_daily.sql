@@ -72,7 +72,10 @@ target_days as (
 
 wow as (   -- 지난주 같은 요일 (유효한 날일 때만 join됨)
     select t.kpi_date, t.segment_type, t.segment_value,
-           v.sessions as sessions_wow, v.orders as orders_wow, v.revenue as revenue_wow
+           v.sessions as sessions_wow, v.orders as orders_wow, v.revenue as revenue_wow,
+           v.view_sessions as view_sessions_wow, v.checkout_sessions as checkout_sessions_wow,
+           v.checkout_direct as checkout_direct_wow, v.purchase_sessions as purchase_sessions_wow,
+           v.cart_sessions as cart_sessions_wow
     from target_days t
     join valid v
       on v.kpi_date = date_sub(t.kpi_date, interval 7 day)
@@ -84,7 +87,12 @@ avg7 as (  -- 직전 7일 중 유효한 날
            count(*)                        as avg7_valid_days,
            sum(v.sessions)                 as sessions_7d,
            sum(v.orders)                   as orders_7d,
-           sum(v.revenue)                  as revenue_7d
+           sum(v.revenue)                  as revenue_7d,
+           sum(v.view_sessions)            as view_sessions_7d,
+           sum(v.checkout_sessions)        as checkout_sessions_7d,
+           sum(v.checkout_direct)          as checkout_direct_7d,
+           sum(v.purchase_sessions)        as purchase_sessions_7d,
+           sum(v.cart_sessions)            as cart_sessions_7d
     from target_days t
     join valid v
       on v.kpi_date between date_sub(t.kpi_date, interval 7 day) and date_sub(t.kpi_date, interval 1 day)
@@ -129,6 +137,11 @@ select
     safe_divide(t.sessions - w.sessions_wow, w.sessions_wow)       as sessions_wow_pct,
     safe_divide(w.orders_wow, w.sessions_wow)                      as order_cr_wow,
     safe_divide(w.revenue_wow, w.orders_wow)                       as aov_wow,
+    safe_divide(w.view_sessions_wow, w.sessions_wow)               as view_rate_wow,
+    safe_divide(w.checkout_sessions_wow, w.view_sessions_wow)      as view_to_checkout_wow,
+    safe_divide(w.purchase_sessions_wow, w.checkout_sessions_wow)  as checkout_to_purchase_wow,
+    safe_divide(w.checkout_direct_wow, w.checkout_sessions_wow)    as direct_checkout_share_wow,
+    safe_divide(w.cart_sessions_wow, w.view_sessions_wow)          as cart_rate_wow,
 
     -- vs trailing 7-day average (null when fewer than 5 valid days)
     coalesce(a.avg7_valid_days, 0)                                 as avg7_valid_days,
@@ -140,6 +153,12 @@ select
     if(a.avg7_valid_days >= 5, a.orders_7d / a.avg7_valid_days, null)   as orders_avg7,
     if(a.avg7_valid_days >= 5, safe_divide(a.orders_7d, a.sessions_7d), null) as order_cr_avg7,
     if(a.avg7_valid_days >= 5, safe_divide(a.revenue_7d, a.orders_7d), null)  as aov_avg7,
+    -- funnel rates vs 7-day: ratio of sums, not the average of daily ratios (docs/02 비교값)
+    if(a.avg7_valid_days >= 5, safe_divide(a.view_sessions_7d, a.sessions_7d), null)              as view_rate_avg7,
+    if(a.avg7_valid_days >= 5, safe_divide(a.checkout_sessions_7d, a.view_sessions_7d), null)     as view_to_checkout_avg7,
+    if(a.avg7_valid_days >= 5, safe_divide(a.purchase_sessions_7d, a.checkout_sessions_7d), null) as checkout_to_purchase_avg7,
+    if(a.avg7_valid_days >= 5, safe_divide(a.checkout_direct_7d, a.checkout_sessions_7d), null)   as direct_checkout_share_avg7,
+    if(a.avg7_valid_days >= 5, safe_divide(a.cart_sessions_7d, a.view_sessions_7d), null)         as cart_rate_avg7,
 
     i.invalid_date is not null                                     as is_excluded_day   -- 결함 구간 또는 차단일
 from target_days t

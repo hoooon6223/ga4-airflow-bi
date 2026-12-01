@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Merch Shop 운영 · {{ v.date }}</title>
+<title>Merch Shop 구매 전환 · {{ v.date }}</title>
 {% include "_style.html" %}
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 <div class="top">
-  <h1>Merch Shop 운영 대시보드</h1>
+  <h1>Merch Shop 구매 전환 대시보드</h1>
   <span class="date">{{ v.date }} ({{ v.weekday }})</span>
   <a class="status" href="#quality" data-tab="quality" title="데이터 품질 보기">
     <span class="chip {{ v.overall_tone }}">{{ v.overall_icon }} 데이터 {{ v.overall_label }}</span>
@@ -18,7 +18,7 @@
 </div>
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="overview">개요</button>
-  {% if v.overall != 'block' %}<button role="tab" data-tab="detail">퍼널 · 구분</button>{% endif %}
+  {% if v.overall != 'block' %}<button role="tab" data-tab="detail">구분 · 주간</button>{% endif %}
   <button role="tab" data-tab="quality">데이터 품질</button>
 </nav>
 <main>
@@ -29,7 +29,7 @@
   <div class="card blocked">
     <div class="chip critical">✕ 차단</div>
     <div class="big">{{ v.date }} 데이터 검수 실패</div>
-    <p>수치를 확인 중입니다. 원인이 확인될 때까지 이 날의 매출·주문·전환 수치를 의사결정에 쓰지 마세요.</p>
+    <p>수치를 확인 중입니다. 원인이 확인될 때까지 이 날의 전환·매출 수치를 의사결정에 쓰지 마세요.</p>
     {% if v.blocked_reason %}<p class="note">사유: {{ v.blocked_reason }}</p>{% endif %}
     {% for b in v.blocks %}
     <p><b>{{ b.id }} {{ b.name }}</b>: {{ b.value_fmt }} ({{ b.num|num }} / {{ b.den|num }})</p>
@@ -46,12 +46,11 @@
   </div>
   {% endif %}
 
-  <div class="section-title">어제 매출은 평소 범위 안인가 <span>· 화살표 = 최근 7일 평균 대비</span></div>
-  <div class="grid tiles">
-    {% for t in v.tiles %}
+  {% macro tilecard(t) %}
     <div class="card tile{% if t.hero %} hero{% endif %}">
-      <div class="label">{{ t.label }}</div>
+      <div class="label">{{ t.label }}{% if t.sub %} <span class="sub">{{ t.sub }}</span>{% endif %}</div>
       <div class="value">{{ t.value }}</div>
+      {% if t.counts %}<div class="ref">{{ t.counts[0]|num }} / {{ t.counts[1]|num }}</div>{% endif %}
       {% if t.avg7 %}
         <div class="head {{ t.avg7_dir }}">{{ t.avg7_arrow }} {{ t.avg7 }}<small>7일 평균 대비</small></div>
         <div class="ref">7일 평균 <b>{{ t.avg7_ref }}</b></div>
@@ -69,43 +68,50 @@
       </svg>
       {% endif %}
     </div>
-    {% endfor %}
-  </div>
-  {% if v.tiles[0].spark %}<div class="note">카드 아래 선은 최근 14일 추이이고, 오른쪽 끝이 오늘입니다.</div>{% endif %}
+  {% endmacro %}
 
-  <div class="section-title">어디서 변했나 <span>· 매출 = 세션 × 주문 전환율 × 객단가</span></div>
+  <div class="section-title">어제 구매 전환은 평소 범위 안인가 <span>· 화살표 = 최근 7일 평균 대비 · 비율 아래 숫자 = 분자 / 분모 건수</span></div>
+  <div class="grid tiles tiles4">
+    {% for t in v.conv_tiles %}{{ tilecard(t) }}{% endfor %}
+  </div>
+  {% if v.conv_tiles[0].spark %}<div class="note">카드 아래 선은 최근 14일 추이이고, 오른쪽 끝이 오늘입니다.</div>{% endif %}
+
+  <div class="section-title">어디서 끊겼나 <span>· 세션이 각 단계에 도달했는지 · 비율은 앞 단계 대비</span></div>
   <div class="grid two">
-    <div class="card">
-      <h3>매출 분해 (7일 평균 대비)</h3>
-      {% if v.factors %}
-        {% set scale = [v.factors | map(attribute='change') | map('abs') | max, 0.05] | max %}
-        {% for f in v.factors %}
-        {% set w = (f.change | abs) / scale * 50 %}
-        <div class="factor">
-          <span>{{ f.label }}</span>
-          <div class="track" title="{{ f.change | signed }}">
-            <div class="mid"></div>
-            <div class="fill {{ 'pos' if f.change >= 0 else 'neg' }}"
-                 style="{% if f.change >= 0 %}left:50%{% else %}right:50%{% endif %};width:{{ '%.1f' % w }}%"></div>
-          </div>
-          <b class="{{ 'up' if f.change > 0.005 else 'down' if f.change < -0.005 else 'flat' }}" style="text-align:right">{{ f.change | signed }}</b>
+    <div class="card funnel">
+      <h3>퍼널 (오늘 vs 7일 평균)</h3>
+      {% set top = v.funnel.steps[0].n %}
+      {% for s in v.funnel.steps %}
+      <div class="row">
+        <span>{{ s.label }}</span>
+        <div class="bar">
+          {% if s.split %}
+            <div class="seg first" style="width:{{ '%.2f' % (s.split[0] / top * 100) }}%" title="장바구니 담고 결제 {{ s.split[0]|num }}"></div>
+            <div class="seg direct" style="width:{{ '%.2f' % (s.split[1] / top * 100) }}%" title="바로 결제 {{ s.split[1]|num }}"></div>
+          {% else %}
+            <div class="seg" style="width:{{ '%.2f' % (s.n / top * 100) }}%"></div>
+          {% endif %}
         </div>
-        {% endfor %}
-        <div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>평균보다 높음</span><span><i class="sw" style="background:var(--series-2)"></i>낮음</span></div>
-        <div class="note">{{ v.decomp_note }}</div>
-      {% else %}
-        <p class="note">7일 평균 비교 불가 (기준이 되는 유효한 날이 5일 미만)</p>
-      {% endif %}
-      <div class="note"><a href="#detail" data-tab="detail">기기·신규/재방문별로 보기 →</a></div>
+        <span class="n">{{ s.n|num }}{% if s.rate is not none %} ({{ s.rate|pct }}){% endif %}</span>
+        <span class="cmp {{ s.dir if s.rate is not none else 'na' }}">{% if s.rate is not none and s.pp_fmt %}{{ '≈' if s.dir == 'flat' else ('▲' if s.dir == 'up' else '▼') }} {{ s.pp_fmt }} <small>평균 {{ s.base|pct }}</small>{% elif s.rate is not none %}비교 불가{% endif %}</span>
+      </div>
+      {% endfor %}
+      <div class="legend">
+        <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+        <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 {{ v.funnel.direct_share|pct }}</span>
+        <span>장바구니 담기율 {{ v.funnel.cart_rate|pct }}</span>
+      </div>
+      <div class="note">구매 세션 {{ v.funnel.steps[3].n|num }} &lt; 주문 {{ v.funnel.orders|num }}: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
+      <div class="note"><a href="#detail" data-tab="detail">기기·신규/재방문별 퍼널 보기 →</a></div>
     </div>
 
     <div class="card">
-      <h3>일별 매출 (최근 4주)</h3>
+      <h3>일별 주문 전환율 (최근 4주)</h3>
       {% set t = v.trend %}
       {% if t.dots | length < 2 %}
-      <p class="note">운영 시작일이라 아직 추이가 없습니다. 오늘 매출 {{ t.dots[0].rev if t.dots else '–' }}.</p>
+      <p class="note">운영 시작일이라 아직 추이가 없습니다. 오늘 주문 전환율 {{ t.dots[0].rev if t.dots else '–' }}.</p>
       {% else %}
-      <svg viewBox="0 0 {{ t.w }} {{ t.h }}" width="100%" role="img" aria-label="최근 4주 일별 매출과 7일 평균">
+      <svg viewBox="0 0 {{ t.w }} {{ t.h }}" width="100%" role="img" aria-label="최근 4주 일별 주문 전환율과 7일 평균">
         {% for g in t.grid %}
           <line x1="{{ t.left }}" x2="{{ t.right }}" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--grid)" stroke-width="1"/>
           <text x="{{ t.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>
@@ -117,15 +123,42 @@
         <line id="xh" y1="16" y2="{{ t.bottom }}" stroke="var(--ink-3)" stroke-width="1" visibility="hidden"/>
         {% for d in t.dots %}
           <rect class="hit" x="{{ d.x - 10 }}" y="0" width="20" height="{{ t.bottom }}" fill="transparent"
-                data-x="{{ d.x }}" data-tip="{{ d.date }} · 매출 {{ d.rev }} · 7일 평균 {{ d.avg }}"/>
+                data-x="{{ d.x }}" data-tip="{{ d.date }} · 주문 전환율 {{ d.rev }} · 7일 평균 {{ d.avg }}"/>
         {% endfor %}
       </svg>
       <div class="legend">
-        <span><i class="sw" style="background:var(--series-1)"></i>일별 매출</span>
+        <span><i class="sw" style="background:var(--series-1)"></i>일별 주문 전환율</span>
         <span><i class="sw" style="background:var(--ref)"></i>직전 7일 평균 (점선)</span>
       </div>
       {% endif %}
     </div>
+  </div>
+
+  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 주문 전환율 × 객단가</span></div>
+  <div class="grid tiles tiles4 eq">
+    {% for t in v.tiles %}{{ tilecard(t) }}{% endfor %}
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h3>매출 분해 (7일 평균 대비)</h3>
+    {% if v.factors %}
+      {% set scale = [v.factors | map(attribute='change') | map('abs') | max, 0.05] | max %}
+      {% for f in v.factors %}
+      {% set w = (f.change | abs) / scale * 50 %}
+      <div class="factor">
+        <span>{{ f.label }}</span>
+        <div class="track" title="{{ f.change | signed }}">
+          <div class="mid"></div>
+          <div class="fill {{ 'pos' if f.change >= 0 else 'neg' }}"
+               style="{% if f.change >= 0 %}left:50%{% else %}right:50%{% endif %};width:{{ '%.1f' % w }}%"></div>
+        </div>
+        <b class="{{ 'up' if f.change > 0.005 else 'down' if f.change < -0.005 else 'flat' }}" style="text-align:right">{{ f.change | signed }}</b>
+      </div>
+      {% endfor %}
+      <div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>평균보다 높음</span><span><i class="sw" style="background:var(--series-2)"></i>낮음</span></div>
+      <div class="note">{{ v.decomp_note }}</div>
+    {% else %}
+      <p class="note">7일 평균 비교 불가 (기준이 되는 유효한 날이 5일 미만)</p>
+    {% endif %}
   </div>
 {% endif %}
 </section>
@@ -133,7 +166,23 @@
 {# ───────────── 2. 퍼널 · 구분 ───────────── #}
 {% if v.overall != 'block' %}
 <section class="tabpage" id="detail" role="tabpanel">
-  <div class="section-title">구분별 <span>· 7일 평균 대비</span></div>
+  <div class="section-title">구분별 퍼널 <span>· 단계 전환율, 괄호는 7일 평균 대비, 아래는 분자 / 분모</span></div>
+  <div class="card">
+    <table>
+      <tr><th>구분</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th><th>주문 전환율</th></tr>
+      {% for s in v.segments %}
+      <tr>
+        <td>{{ s.label }}</td>
+        {% for c in s.steps %}
+        <td>{{ c.rate|pct }} <span class="{{ c.dir }}">{% if c.pp_fmt %}({{ c.pp_fmt }}){% else %}(–){% endif %}</span><br><small class="cnt">{{ c.num|num }} / {{ c.den|num }}</small></td>
+        {% endfor %}
+        <td>{{ s.order_cr|pct(2) }} <span class="{{ s.cr_dir }}">{% if s.cr_avg7_pp is not none %}({{ '%+.2f' % (s.cr_avg7_pp|round(2) + 0.0) }}%p){% else %}(–){% endif %}</span><br><small class="cnt">{{ s.orders|num }} / {{ s.sessions|num }}</small></td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="section-title">구분별 규모 <span>· 7일 평균 대비</span></div>
   <div class="card">
     <table>
       <tr><th>구분</th><th>세션</th><th>주문</th><th>전환율</th><th>전환율 vs 7일</th><th>매출</th><th>매출 vs 7일</th><th>세션 vs 7일</th></tr>
@@ -152,32 +201,7 @@
       신규가 몰리면 사이트에 문제가 없어도 전체 전환율이 내려갑니다 — 신규·재방문 각각의 전환율을 같이 보세요.</div>
   </div>
 
-  <div class="grid two" style="margin-top:12px">
-    <div class="card funnel">
-      <h3>퍼널 <span class="note">(세션이 각 단계에 도달했는지 · 괄호는 앞 단계 대비)</span></h3>
-      {% set top = v.funnel.steps[0].n %}
-      {% for s in v.funnel.steps %}
-      <div class="row">
-        <span>{{ s.label }}</span>
-        <div class="bar">
-          {% if s.split %}
-            <div class="seg first" style="width:{{ '%.2f' % (s.split[0] / top * 100) }}%" title="장바구니 담고 결제 {{ s.split[0]|num }}"></div>
-            <div class="seg direct" style="width:{{ '%.2f' % (s.split[1] / top * 100) }}%" title="바로 결제 {{ s.split[1]|num }}"></div>
-          {% else %}
-            <div class="seg" style="width:{{ '%.2f' % (s.n / top * 100) }}%"></div>
-          {% endif %}
-        </div>
-        <span class="n">{{ s.n|num }}{% if s.rate is not none %} ({{ s.rate|pct }}){% endif %}</span>
-      </div>
-      {% endfor %}
-      <div class="legend">
-        <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
-        <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 {{ v.funnel.direct_share|pct }}</span>
-        <span>장바구니 담기율 {{ v.funnel.cart_rate|pct }}</span>
-      </div>
-      <div class="note">구매 세션 {{ v.funnel.steps[3].n|num }} &lt; 주문 {{ v.funnel.orders|num }}: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
-    </div>
-
+  <div class="grid" style="margin-top:12px">
     <div class="card">
       <h3>주간 (월~일, 끝난 주)</h3>
       {% if not v.weekly %}<p class="note">아직 끝난 주가 없습니다.</p>{% endif %}

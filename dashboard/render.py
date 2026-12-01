@@ -1,4 +1,4 @@
-"""Render the daily ops dashboard as a static HTML page.
+"""Render the daily purchase-conversion dashboard (audience: product team) as a static HTML page.
 
 Reads the mart directly (kpi_daily, kpi_weekly, dq_daily) - no CSV in between - and bakes the
 numbers into site/days/<date>.html. The archive (site/index.html) is rebuilt from the files on disk,
@@ -38,7 +38,8 @@ def load(bq: bigquery.Client, dataset: str, d: date) -> dict:
     ds = f"`{PROJECT}.{dataset}`"
     kpi = rows(bq, f"SELECT * FROM {ds}.kpi_daily WHERE kpi_date = @d", d=d)
     trend = rows(bq, f"""
-        SELECT kpi_date, revenue, revenue_avg7, orders, sessions, order_cr, aov, is_excluded_day
+        SELECT kpi_date, revenue, revenue_avg7, orders, sessions, order_cr, order_cr_avg7, aov,
+               view_rate, view_to_checkout, checkout_to_purchase, is_excluded_day
         FROM {ds}.kpi_daily
         WHERE segment_type = 'all' AND kpi_date BETWEEN DATE_SUB(@d, INTERVAL 27 DAY) AND @d
         ORDER BY kpi_date""", d=d)
@@ -72,6 +73,7 @@ def delta_pp(cur, base):
     if cur is None or base is None:
         return None
     return (cur - base) * 100
+
 
 
 # ---------- view model ----------
@@ -127,15 +129,24 @@ def build_view(data: dict, d: date, blocked_reason: str | None) -> dict:
     a = data["kpi"][("all", "all")]
     last_wd = "월화수목금토일"[d.weekday()]
     recent = data["trend"][-14:]
+    p2 = lambda x: pct(x, 2)
+    view["conv_tiles"] = [
+        tile("주문 전환율", a["order_cr"], a["order_cr_wow"], a["order_cr_avg7"], p2, last_wd,
+             spark(recent, "order_cr"), hero=True, rate=True, counts=(a["orders"], a["sessions"]), sub="주문 ÷ 세션"),
+        tile("상품 조회율", a["view_rate"], a["view_rate_wow"], a["view_rate_avg7"], pct, last_wd,
+             spark(recent, "view_rate"), rate=True, counts=(a["view_sessions"], a["sessions"]), sub="상품 조회 ÷ 세션"),
+        tile("조회 → 결제", a["view_to_checkout"], a["view_to_checkout_wow"], a["view_to_checkout_avg7"], pct,
+             last_wd, spark(recent, "view_to_checkout"), rate=True, counts=(a["checkout_sessions"], a["view_sessions"]), sub="결제 시작 ÷ 상품 조회"),
+        tile("결제 → 구매", a["checkout_to_purchase"], a["checkout_to_purchase_wow"],
+             a["checkout_to_purchase_avg7"], pct, last_wd, spark(recent, "checkout_to_purchase"), rate=True,
+             counts=(a["purchase_sessions"], a["checkout_sessions"]), sub="구매 세션 ÷ 결제 시작"),
+    ]
     view["tiles"] = [
-        tile("매출", a["revenue"], a["revenue_wow"], a["revenue_avg7"], money, last_wd,
-             spark(recent, "revenue"), hero=True),
+        tile("매출", a["revenue"], a["revenue_wow"], a["revenue_avg7"], money, last_wd, spark(recent, "revenue")),
         tile("주문", a["orders"], a["orders_wow"], a["orders_avg7"], lambda x: f"{x:,.0f}", last_wd,
              spark(recent, "orders")),
         tile("세션", a["sessions"], a["sessions_wow"], a["sessions_avg7"], lambda x: f"{x:,.0f}", last_wd,
              spark(recent, "sessions")),
-        tile("주문 전환율", a["order_cr"], a["order_cr_wow"], a["order_cr_avg7"], lambda x: pct(x, 2), last_wd,
-             spark(recent, "order_cr"), rate=True),
         tile("객단가", a["aov"], a["aov_wow"], a["aov_avg7"], money, last_wd, spark(recent, "aov")),
     ]
 
@@ -167,16 +178,19 @@ def build_view(data: dict, d: date, blocked_reason: str | None) -> dict:
                      "sessions": s["sessions"], "orders": s["orders"], "revenue": s["revenue"],
                      "order_cr": s["order_cr"], "rev_avg7": delta(s["revenue"], s["revenue_avg7"]),
                      "cr_avg7_pp": delta_pp(s["order_cr"], s["order_cr_avg7"]),
-                     "sessions_avg7": delta(s["sessions"], s["sessions_avg7"])})
+                     "cr_dir": direction(delta_pp(s["order_cr"], s["order_cr_avg7"]), eps=0.05),
+                     "sessions_avg7": delta(s["sessions"], s["sessions_avg7"]),
+                     "steps": [step_cmp(s, k, nk) for k, nk in FUNNEL_RATES]})
     view["segments"] = segs
 
+    cmp = {k: step_cmp(a, k, nk) for k, nk in FUNNEL_RATES}
     view["funnel"] = {
         "steps": [
             {"label": "세션", "n": a["sessions"], "rate": None},
-            {"label": "상품 조회", "n": a["view_sessions"], "rate": a["view_rate"]},
-            {"label": "결제 시작", "n": a["checkout_sessions"], "rate": a["view_to_checkout"],
+            {"label": "상품 조회", "n": a["view_sessions"], **cmp["view_rate"]},
+            {"label": "결제 시작", "n": a["checkout_sessions"], **cmp["view_to_checkout"],
              "split": (a["checkout_with_cart"], a["checkout_direct"])},
-            {"label": "구매 세션", "n": a["purchase_sessions"], "rate": a["checkout_to_purchase"]},
+            {"label": "구매 세션", "n": a["purchase_sessions"], **cmp["checkout_to_purchase"]},
         ],
         "direct_share": a["direct_checkout_share"], "cart_rate": a["cart_rate"],
         "orders": a["orders"],
@@ -186,7 +200,21 @@ def build_view(data: dict, d: date, blocked_reason: str | None) -> dict:
     return view
 
 
-def tile(label, cur, wow, avg7, vfmt, weekday, sparkline, hero=False, rate=False):
+FUNNEL_RATES = [("view_rate", "sessions"), ("view_to_checkout", "view_sessions"),
+                ("checkout_to_purchase", "checkout_sessions")]
+NUMERATORS = {"view_rate": "view_sessions", "view_to_checkout": "checkout_sessions",
+              "checkout_to_purchase": "purchase_sessions"}
+
+
+def step_cmp(row, key, n_key):
+    """A funnel rate with its counts, its 7-day rate and the %p change (no verdict - docs/02)."""
+    rate, base = row[key], row[f"{key}_avg7"]
+    pp = delta_pp(rate, base)
+    return {"rate": rate, "base": base, "num": row[NUMERATORS[key]], "den": row[n_key],
+            "dir": direction(pp, eps=0.05), "pp_fmt": None if pp is None else f"{pp:+.1f}%p"}
+
+
+def tile(label, cur, wow, avg7, vfmt, weekday, sparkline, hero=False, rate=False, counts=None, sub=None):
     """Stat tile: big value, one headline comparison (vs 7-day avg) with arrow, then the reference values."""
     if rate:
         w, a = delta_pp(cur, wow), delta_pp(cur, avg7)
@@ -197,7 +225,7 @@ def tile(label, cur, wow, avg7, vfmt, weekday, sparkline, hero=False, rate=False
         fmt = lambda x: None if x is None else f"{abs(x) * 100:.1f}%"
         dirs = (direction(w), direction(a))
     arrow = {"up": "▲", "down": "▼", "flat": "≈", "na": ""}
-    return {"label": label, "value": vfmt(cur), "hero": hero, "spark": sparkline,
+    return {"label": label, "sub": sub, "counts": counts, "value": vfmt(cur), "hero": hero, "spark": sparkline,
             "avg7_dir": dirs[1], "avg7_arrow": arrow[dirs[1]], "avg7": fmt(a),
             "avg7_ref": vfmt(avg7) if avg7 is not None else None,
             "wow_dir": dirs[0], "wow_arrow": arrow[dirs[0]], "wow": fmt(w),
@@ -227,25 +255,25 @@ def direction(v, eps=0.005):
     return "up" if v > eps else "down" if v < -eps else "flat"
 
 
-def trend_svg(points: list[dict]) -> dict:
-    """Line chart data: daily revenue (series 1) and its trailing 7-day average (reference)."""
+def trend_svg(points: list[dict], key="order_cr", avg_key="order_cr_avg7") -> dict:
+    """Line chart data: daily order conversion rate (series 1) and its trailing 7-day rate (reference)."""
     W, H, L, R, T, B = 640, 220, 56, 16, 16, 28
     if not points:
-        return {"w": W, "h": H, "empty": True}
-    vmax = max(max(p["revenue"] or 0, p["revenue_avg7"] or 0) for p in points)
+        return {"w": W, "h": H, "empty": True, "dots": []}
+    vmax = max(max(p[key] or 0, p[avg_key] or 0) for p in points) or 0.01
     step = nice_step(vmax / 4)
     top = step * math.ceil(vmax / step)
     n = len(points)
     x = lambda i: L + (W - L - R) * (i / max(n - 1, 1))
     y = lambda v: T + (H - T - B) * (1 - v / top)
-    rev = [(x(i), y(p["revenue"])) for i, p in enumerate(points)]
-    avg = [(x(i), y(p["revenue_avg7"])) for i, p in enumerate(points) if p["revenue_avg7"] is not None]
+    rev = [(x(i), y(p[key] or 0)) for i, p in enumerate(points)]
+    avg = [(x(i), y(p[avg_key])) for i, p in enumerate(points) if p[avg_key] is not None]
     path = lambda pts: " ".join(("M" if j == 0 else "L") + f"{a:.1f},{b:.1f}" for j, (a, b) in enumerate(pts))
-    grid = [{"y": y(step * k), "label": f"${step * k / 1000:,.0f}k"} for k in range(int(top / step) + 1)]
+    grid = [{"y": y(step * k), "label": f"{step * k * 100:.1f}%"} for k in range(round(top / step) + 1)]
     ticks = [{"x": x(i), "label": f"{p['kpi_date'].month}/{p['kpi_date'].day}"}
              for i, p in enumerate(points) if i % 7 == (n - 1) % 7]
-    dots = [{"x": x(i), "y": y(p["revenue"]), "date": f"{p['kpi_date'].month}/{p['kpi_date'].day}",
-             "rev": money(p["revenue"]), "avg": money(p["revenue_avg7"])} for i, p in enumerate(points)]
+    dots = [{"x": x(i), "y": y(p[key] or 0), "date": f"{p['kpi_date'].month}/{p['kpi_date'].day}",
+             "rev": pct(p[key], 2), "avg": pct(p[avg_key], 2)} for i, p in enumerate(points)]
     last = rev[-1]
     return {"w": W, "h": H, "left": L, "right": W - R, "bottom": H - B, "rev_path": path(rev),
             "avg_path": path(avg) if avg else "", "grid": grid, "ticks": ticks, "dots": dots,
