@@ -65,7 +65,7 @@ td.l { text-align: left; }
 .funnel .row { display: grid; grid-template-columns: 72px 1fr 104px 128px; gap: 10px; align-items: center; margin: 8px 0; }
 .funnel .cmp { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .funnel .cmp small { font-weight: 400; color: var(--ink-3); margin-left: 2px; }
-.tiles4 { grid-template-columns: 1.4fr repeat(3, 1fr); } .tiles4.eq { grid-template-columns: repeat(4, 1fr); }
+.tiles4 { grid-template-columns: 1.4fr repeat(3, 1fr); } .tiles5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tile .label .sub { font-size: 11px; color: var(--ink-3); margin-left: 4px; }
 td .cnt { color: var(--ink-3); font-size: 11px; }
 .funnel .bar { height: 22px; display: flex; gap: 2px; }
@@ -104,7 +104,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
 .tile .ref b { font-weight: 600; }
 .tile .spark { display: block; width: 100%; height: 30px; margin-top: 8px; }
 .tile .spark path { fill: none; stroke: var(--series-1); stroke-width: 2; }
-@media (max-width: 900px) { .tiles, .tiles4, .tiles4.eq { grid-template-columns: 1fr 1fr; } .tile.hero { grid-column: 1 / -1; } .two { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .tiles, .tiles4, .tiles5 { grid-template-columns: 1fr 1fr; } .tile.hero { grid-column: 1 / -1; } .two { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { main { padding: 12px 16px; } .funnel .row { grid-template-columns: 64px 1fr 92px; } .funnel .cmp { grid-column: 2 / -1; text-align: right; } }
 </style>
 <script>document.documentElement.classList.add('js');</script>
@@ -136,21 +136,21 @@ svg text { fill: var(--ink-3); font-size: 11px; }
   <div class="grid tiles tiles4">
     
     <div class="card tile hero">
-      <div class="label">주문 전환율 <span class="sub">주문 ÷ 세션</span></div>
-      <div class="value">1.90%</div>
-      <div class="ref">104 / 5,461</div>
+      <div class="label">구매 세션 전환율 <span class="sub">구매 세션 ÷ 세션</span></div>
+      <div class="value">1.59%</div>
+      <div class="ref">87 / 5,461</div>
       
-        <div class="head down">▼ 0.05%p<small>7일 평균 대비</small></div>
-        <div class="ref">7일 평균 <b>1.96%</b></div>
+        <div class="head down">▼ 0.21%p<small>7일 평균 대비</small></div>
+        <div class="ref">7일 평균 <b>1.81%</b></div>
       
       <div class="ref">
-        지난주 월 <b>2.92%</b> <span class="down">▼ 1.01%p</span>
+        지난주 월 <b>2.66%</b> <span class="down">▼ 1.06%p</span>
         
       </div>
       
       <svg class="spark" viewBox="0 0 120 34" preserveAspectRatio="none"
-           role="img" aria-label="최근 8일 주문 전환율 추이">
-        <path d="M3.0,3.0 L19.3,19.5 L35.6,24.8 L51.9,23.9 L68.1,19.1 L84.4,11.7 L100.7,31.0 L117.0,19.8" vector-effect="non-scaling-stroke"/>
+           role="img" aria-label="최근 8일 구매 세션 전환율 추이">
+        <path d="M3.0,3.0 L19.3,19.1 L35.6,25.2 L51.9,22.9 L68.1,19.9 L84.4,12.8 L100.7,31.0 L117.0,23.0" vector-effect="non-scaling-stroke"/>
       </svg>
       
     </div>
@@ -279,10 +279,10 @@ svg text { fill: var(--ink-3); font-size: 11px; }
     </div>
 
     <div class="card">
-      <h3>일별 주문 전환율 (최근 4주)</h3>
+      <h3>일별 구매 세션 전환율 (최근 4주)</h3>
       
       
-      <svg viewBox="0 0 640 220" width="100%" role="img" aria-label="최근 4주 일별 주문 전환율과 7일 평균">
+      <svg viewBox="0 0 640 220" width="100%" role="img" aria-label="최근 4주 일별 구매 세션 전환율과 7일 평균">
         
           <line x1="56" x2="624" y1="192.0" y2="192.0" stroke="var(--grid)" stroke-width="1"/>
           <text x="50" y="196.0" text-anchor="end">0.0%</text>
@@ -297,46 +297,46 @@ svg text { fill: var(--ink-3); font-size: 11px; }
           <text x="50" y="20.0" text-anchor="end">3.0%</text>
         
         <text x="56.0" y="212" text-anchor="middle">11/30</text><text x="624.0" y="212" text-anchor="middle">12/7</text>
-        <path d="M461.7,75.1 L542.9,72.1 L624.0,77.2" fill="none" stroke="var(--ref)" stroke-width="2" stroke-dasharray="4 3"/>
-        <path d="M56.0,20.8 L137.1,79.4 L218.3,98.2 L299.4,95.0 L380.6,77.8 L461.7,51.6 L542.9,120.0 L624.0,80.3" fill="none" stroke="var(--series-1)" stroke-width="2"/>
-        <circle cx="624.0" cy="80.27443081242751" r="4" fill="var(--series-1)" stroke="var(--card)" stroke-width="2"/>
+        <path d="M461.7,83.7 L542.9,81.6 L624.0,86.1" fill="none" stroke="var(--ref)" stroke-width="2" stroke-dasharray="4 3"/>
+        <path d="M56.0,36.2 L137.1,86.4 L218.3,105.5 L299.4,98.4 L380.6,88.9 L461.7,66.6 L542.9,123.5 L624.0,98.5" fill="none" stroke="var(--series-1)" stroke-width="2"/>
+        <circle cx="624.0" cy="98.53726423731916" r="4" fill="var(--series-1)" stroke="var(--card)" stroke-width="2"/>
         <line id="xh" y1="16" y2="192" stroke="var(--ink-3)" stroke-width="1" visibility="hidden"/>
         
           <rect class="hit" x="46.0" y="0" width="20" height="192" fill="transparent"
-                data-x="56.0" data-tip="11/30 · 주문 전환율 2.92% · 7일 평균 –"/>
+                data-x="56.0" data-tip="11/30 · 구매 세션 전환율 2.66% · 7일 평균 –"/>
         
           <rect class="hit" x="127.14285714285714" y="0" width="20" height="192" fill="transparent"
-                data-x="137.14285714285714" data-tip="12/1 · 주문 전환율 1.92% · 7일 평균 –"/>
+                data-x="137.14285714285714" data-tip="12/1 · 구매 세션 전환율 1.80% · 7일 평균 –"/>
         
           <rect class="hit" x="208.28571428571428" y="0" width="20" height="192" fill="transparent"
-                data-x="218.28571428571428" data-tip="12/2 · 주문 전환율 1.60% · 7일 평균 –"/>
+                data-x="218.28571428571428" data-tip="12/2 · 구매 세션 전환율 1.47% · 7일 평균 –"/>
         
           <rect class="hit" x="289.42857142857144" y="0" width="20" height="192" fill="transparent"
-                data-x="299.42857142857144" data-tip="12/3 · 주문 전환율 1.65% · 7일 평균 –"/>
+                data-x="299.42857142857144" data-tip="12/3 · 구매 세션 전환율 1.60% · 7일 평균 –"/>
         
           <rect class="hit" x="370.57142857142856" y="0" width="20" height="192" fill="transparent"
-                data-x="380.57142857142856" data-tip="12/4 · 주문 전환율 1.95% · 7일 평균 –"/>
+                data-x="380.57142857142856" data-tip="12/4 · 구매 세션 전환율 1.76% · 7일 평균 –"/>
         
           <rect class="hit" x="451.7142857142857" y="0" width="20" height="192" fill="transparent"
-                data-x="461.7142857142857" data-tip="12/5 · 주문 전환율 2.39% · 7일 평균 1.99%"/>
+                data-x="461.7142857142857" data-tip="12/5 · 구매 세션 전환율 2.14% · 7일 평균 1.85%"/>
         
           <rect class="hit" x="532.8571428571429" y="0" width="20" height="192" fill="transparent"
-                data-x="542.8571428571429" data-tip="12/6 · 주문 전환율 1.23% · 7일 평균 2.04%"/>
+                data-x="542.8571428571429" data-tip="12/6 · 구매 세션 전환율 1.17% · 7일 평균 1.88%"/>
         
           <rect class="hit" x="614.0" y="0" width="20" height="192" fill="transparent"
-                data-x="624.0" data-tip="12/7 · 주문 전환율 1.90% · 7일 평균 1.96%"/>
+                data-x="624.0" data-tip="12/7 · 구매 세션 전환율 1.59% · 7일 평균 1.81%"/>
         
       </svg>
       <div class="legend">
-        <span><i class="sw" style="background:var(--series-1)"></i>일별 주문 전환율</span>
+        <span><i class="sw" style="background:var(--series-1)"></i>일별 구매 세션 전환율</span>
         <span><i class="sw" style="background:var(--ref)"></i>직전 7일 평균 (점선)</span>
       </div>
       
     </div>
   </div>
 
-  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 주문 전환율 × 객단가</span></div>
-  <div class="grid tiles tiles4 eq">
+  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 구매 세션 전환율 × 세션당 주문 수 × 객단가</span></div>
+  <div class="grid tiles tiles5">
     
     <div class="card tile">
       <div class="label">매출</div>
@@ -399,6 +399,26 @@ svg text { fill: var(--ink-3); font-size: 11px; }
     </div>
   
     <div class="card tile">
+      <div class="label">주문 전환율 <span class="sub">주문 ÷ 세션</span></div>
+      <div class="value">1.90%</div>
+      <div class="ref">104 / 5,461</div>
+      
+        <div class="head down">▼ 0.05%p<small>7일 평균 대비</small></div>
+        <div class="ref">7일 평균 <b>1.96%</b></div>
+      
+      <div class="ref">
+        지난주 월 <b>2.92%</b> <span class="down">▼ 1.01%p</span>
+        
+      </div>
+      
+      <svg class="spark" viewBox="0 0 120 34" preserveAspectRatio="none"
+           role="img" aria-label="최근 8일 주문 전환율 추이">
+        <path d="M3.0,3.0 L19.3,19.5 L35.6,24.8 L51.9,23.9 L68.1,19.1 L84.4,11.7 L100.7,31.0 L117.0,19.8" vector-effect="non-scaling-stroke"/>
+      </svg>
+      
+    </div>
+  
+    <div class="card tile">
       <div class="label">객단가</div>
       <div class="value">$81</div>
       
@@ -437,13 +457,24 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       
       
       <div class="factor">
-        <span>주문 전환율</span>
-        <div class="track" title="-2.7%">
+        <span>구매 세션 전환율</span>
+        <div class="track" title="-11.8%">
           <div class="mid"></div>
           <div class="fill neg"
-               style="right:50%;width:5.9%"></div>
+               style="right:50%;width:26.0%"></div>
         </div>
-        <b class="down" style="text-align:right">-2.7%</b>
+        <b class="down" style="text-align:right">-11.8%</b>
+      </div>
+      
+      
+      <div class="factor">
+        <span>세션당 주문 수</span>
+        <div class="track" title="+10.3%">
+          <div class="mid"></div>
+          <div class="fill pos"
+               style="left:50%;width:22.9%"></div>
+        </div>
+        <b class="up" style="text-align:right">+10.3%</b>
       </div>
       
       
@@ -470,10 +501,11 @@ svg text { fill: var(--ink-3); font-size: 11px; }
   <div class="section-title">구분별 퍼널 <span>· 단계 전환율, 괄호는 7일 평균 대비, 아래는 분자 / 분모</span></div>
   <div class="card">
     <table>
-      <tr><th>구분</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th><th>주문 전환율</th></tr>
+      <tr><th>구분</th><th>구매 세션 전환율</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th></tr>
       
       <tr>
         <td>데스크톱</td>
+        <td>1.60% <span class="down">(-0.19%p)</span><br><small class="cnt">51 / 3,192</small></td>
         
         <td>22.8% <span class="down">(-2.3%p)</span><br><small class="cnt">728 / 3,192</small></td>
         
@@ -481,11 +513,11 @@ svg text { fill: var(--ink-3); font-size: 11px; }
         
         <td>41.5% <span class="up">(+2.5%p)</span><br><small class="cnt">51 / 123</small></td>
         
-        <td>1.97% <span class="up">(+0.05%p)</span><br><small class="cnt">63 / 3,192</small></td>
       </tr>
       
       <tr>
         <td>모바일</td>
+        <td>1.59% <span class="down">(-0.25%p)</span><br><small class="cnt">36 / 2,269</small></td>
         
         <td>21.5% <span class="down">(-3.4%p)</span><br><small class="cnt">487 / 2,269</small></td>
         
@@ -493,11 +525,11 @@ svg text { fill: var(--ink-3); font-size: 11px; }
         
         <td>45.0% <span class="up">(+4.4%p)</span><br><small class="cnt">36 / 80</small></td>
         
-        <td>1.81% <span class="down">(-0.20%p)</span><br><small class="cnt">41 / 2,269</small></td>
       </tr>
       
       <tr>
         <td>신규</td>
+        <td>0.66% <span class="down">(-0.37%p)</span><br><small class="cnt">25 / 3,777</small></td>
         
         <td>20.3% <span class="down">(-3.8%p)</span><br><small class="cnt">768 / 3,777</small></td>
         
@@ -505,11 +537,11 @@ svg text { fill: var(--ink-3); font-size: 11px; }
         
         <td>23.8% <span class="down">(-3.3%p)</span><br><small class="cnt">25 / 105</small></td>
         
-        <td>0.69% <span class="down">(-0.39%p)</span><br><small class="cnt">26 / 3,777</small></td>
       </tr>
       
       <tr>
         <td>재방문</td>
+        <td>3.68% <span class="up">(+0.16%p)</span><br><small class="cnt">62 / 1,684</small></td>
         
         <td>26.5% <span class="down">(-0.4%p)</span><br><small class="cnt">447 / 1,684</small></td>
         
@@ -517,7 +549,6 @@ svg text { fill: var(--ink-3); font-size: 11px; }
         
         <td>63.3% <span class="up">(+6.5%p)</span><br><small class="cnt">62 / 98</small></td>
         
-        <td>4.63% <span class="up">(+0.72%p)</span><br><small class="cnt">78 / 1,684</small></td>
       </tr>
       
     </table>
@@ -526,7 +557,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
   <div class="section-title">구분별 규모 <span>· 7일 평균 대비</span></div>
   <div class="card">
     <table>
-      <tr><th>구분</th><th>세션</th><th>주문</th><th>전환율</th><th>전환율 vs 7일</th><th>매출</th><th>매출 vs 7일</th><th>세션 vs 7일</th></tr>
+      <tr><th>구분</th><th>세션</th><th>주문</th><th>주문 전환율</th><th>주문 전환율 vs 7일</th><th>매출</th><th>매출 vs 7일</th><th>세션 vs 7일</th></tr>
       
       <tr>
         <td>데스크톱</td><td>3,192</td><td>63</td>
@@ -574,14 +605,23 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       <h3>주간 (월~일, 끝난 주)</h3>
       
       <table>
-        <tr><th>주</th><th>세션</th><th>주문</th><th>매출</th><th>전환율</th><th>객단가</th></tr>
+        <tr><th>주</th><th>세션</th><th>주문</th><th>매출</th><th>구매 세션 전환율</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th><th>객단가</th></tr>
         
         <tr><td>11/30~12/6</td>
             <td>31,098</td><td>610</td><td>$42,631</td>
-            <td>1.96%</td><td>$70</td></tr>
+            
+            <td>1.81%</td>
+            
+            <td>25.0%</td>
+            
+            <td>18.2%</td>
+            
+            <td>39.7%</td>
+            
+            <td>$70</td></tr>
         
       </table>
-      <div class="note">주간 세션은 그 주의 서로 다른 세션 수 (일별 합계보다 약간 적음).</div>
+      <div class="note">괄호는 전주 대비. 주간 세션은 그 주의 서로 다른 세션 수 (일별 합계보다 약간 적음).</div>
     </div>
   </div>
 </section>
