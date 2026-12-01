@@ -23,9 +23,13 @@ flowchart LR
     OK --> P["publish<br/><i>trigger: one_success</i><br/>gh-pages에 push"]
     BL --> P
     P --> G["gate_result<br/><i>trigger: all_done</i><br/>최종 판정 (실행 색)"]
+    P --> PB["GitHub: pages-build-deployment<br/><i>gh-pages push 때 자동 실행</i><br/>사이트 배포"]
+    G -. 차단·게시 실패 .-> I["GitHub 이슈<br/><i>open_issue()</i><br/>실패 알림"]
 ```
 
-같은 내용을 글로 쓰면 (DAG 파일 마지막 세 줄, [L156–158](../airflow/dags/ga4_ops_daily.py#L156)):
+오른쪽 두 칸은 Airflow 밖(GitHub)에서 일어나는 일이다. 사이트 배포는 GitHub가 `gh-pages` push를 보고 자동으로 하고, 이슈는 `gate_result`가 GitHub API로 직접 연다.
+
+같은 내용을 글로 쓰면 (DAG 파일 마지막 세 줄, [L197–199](../airflow/dags/ga4_ops_daily.py#L197)):
 
 ```python
 resolved >> check_raw >> dbt_run >> dbt_test >> render_ok          # 정상 경로
@@ -44,7 +48,7 @@ resolved >> check_raw >> dbt_run >> dbt_test >> render_ok          # 정상 경�
 | render_ok | ✅ success | ⏭ upstream_failed | ⏭ upstream_failed |
 | render_blocked | ⏭ skipped | ✅ success | ✅ success |
 | publish | ✅ success | ✅ success | ✅ success |
-| gate_result | ✅ success | ❌ failed → **실행 빨간색** | ❌ failed |
+| gate_result | ✅ success | ❌ failed → **실행 빨간색** + 이슈 | ❌ failed + 이슈 |
 
 > 핵심 아이디어: "게시"는 성공시키되(검수 실패 페이지를 올려야 하니까), "실행"은 실패로 남겨서 담당자가 Airflow 화면에서 바로 알아보게 한다.
 
@@ -87,7 +91,7 @@ BigQuery 공개 데이터 events_20201217         (raw, 읽기 전용)
 
 ## 1. Airflow DAG — [airflow/dags/ga4_ops_daily.py](../airflow/dags/ga4_ops_daily.py)
 
-### 1-1. 상수와 날짜 대응 ([L26–34](../airflow/dags/ga4_ops_daily.py#L26))
+### 1-1. 상수와 날짜 대응 ([L28–36](../airflow/dags/ga4_ops_daily.py#L28))
 
 ```python
 OP_START, OP_END = date(2020, 11, 30), date(2021, 1, 24)   # 운영 기간
@@ -99,7 +103,7 @@ GO_LIVE = os.environ.get("GA4_GO_LIVE_DATE") or None       # airflow/.env 에서
 - `DBT`, `PY`: 컨테이너 안에서 dbt와 렌더러를 부르는 명령 앞부분. 둘 다 `/opt/dbt-venv`(Airflow와 분리된 가상환경)의 실행 파일을 쓴다.
 - `X = "ti.xcom_pull(task_ids='resolve_date')"`: 뒤에서 `{{ ... }}` 템플릿 안에 계속 넣을 문자열이라 이름을 붙여 둔 것. "resolve_date가 반환한 딕셔너리를 꺼내라"는 뜻.
 
-### 1-2. 스케줄을 환경 변수로 결정 ([L45–50](../airflow/dags/ga4_ops_daily.py#L45))
+### 1-2. 스케줄을 환경 변수로 결정 ([L66–70](../airflow/dags/ga4_ops_daily.py#L66))
 
 ```python
 if GO_LIVE:
@@ -114,7 +118,7 @@ else:
 - **이 파일의 가장 중요한 아이디어**: 시작일을 42일 앞으로 당겨 두면, DAG를 켜는 순간 Airflow가 "밀린 42번"을 자동으로 만든다(catchup). 이게 백필이다. 그 뒤로는 매일 한 번씩 돈다(라이브).
 - `.env`만 바꾸고 `docker compose up -d`를 하면 스케줄이 바뀐다. 코드를 고칠 필요가 없다.
 
-### 1-3. `@dag` 설정 ([L52–68](../airflow/dags/ga4_ops_daily.py#L52))
+### 1-3. `@dag` 설정 ([L73–88](../airflow/dags/ga4_ops_daily.py#L73))
 
 | 설정 | 값 | 이유 |
 |---|---|---|
@@ -122,10 +126,10 @@ else:
 | `max_active_runs=1` | 한 번에 한 날짜만 | f_orders의 중복 제거와 7일 비교가 **이전 날짜 결과를 읽기** 때문에 순서가 중요 |
 | `depends_on_past=False` | 어제 실패해도 오늘은 돈다 | 하루가 막혀도 다음 날 대시보드는 나와야 함 |
 | `retries=1` | 일시적 오류 1회 재시도 | 단, `dbt_test`·`check_raw`·`publish`는 `retries=0` (데이터 문제는 재시도로 안 고쳐짐) |
-| `on_failure_callback=alert` | 실패 시 알림 | 지금은 로그. Slack을 보내려면 `alert()` 안만 바꾸면 됨 |
+| `on_failure_callback=alert` | 작업 하나가 실패할 때마다 로그 한 줄 | 실제 알림(GitHub 이슈)은 실행당 한 번만 보내려고 `gate_result`에서 보낸다 (1-9) |
 | `params` | `data_date`, `target` | 수동 실행 때 `{"data_date": "2020-12-17", "target": "test"}` 처럼 넘김 |
 
-### 1-4. `resolve_date` — Python 작업 ([L70–90](../airflow/dags/ga4_ops_daily.py#L70))
+### 1-4. `resolve_date` — Python 작업 ([L91–109](../airflow/dags/ga4_ops_daily.py#L91))
 
 ```python
 run_day = context["logical_date"].in_timezone(KST).date()
@@ -136,7 +140,7 @@ d = LIVE_DATA_START + (run_day - date.fromisoformat(GO_LIVE))
 - `target == "prod"`인데 운영 기간 밖 날짜면 일부러 실패시킨다(`AirflowFailException`). 실수로 결함 구간을 운영 마트에 넣지 않게 하는 안전장치.
 - 반환한 딕셔너리(`data_date`, `suffix`, `dataset`, `site` …)는 **XCom**에 저장되고, 뒤 작업들이 `{{ ti.xcom_pull(...)['data_date'] }}`로 꺼내 쓴다.
 
-### 1-5. `check_raw` — Sensor ([L94–104](../airflow/dags/ga4_ops_daily.py#L94))
+### 1-5. `check_raw` — Sensor ([L111–129](../airflow/dags/ga4_ops_daily.py#L111))
 
 ```python
 BigQueryTableExistenceSensor(
@@ -149,7 +153,7 @@ BigQueryTableExistenceSensor(
 - `mode="reschedule"`: 확인과 확인 사이에 작업 슬롯을 반납하고 쉰다. Airflow 화면에서 `up_for_reschedule`(다시 확인 예정) 상태로 보인다. `poke` 모드는 기다리는 내내 슬롯을 붙잡는다.
 - 연결 정보는 `google_cloud_default` → docker-compose의 `AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT` 환경 변수에서 온다.
 
-### 1-6. `dbt_run`, `dbt_test` ([L106–108](../airflow/dags/ga4_ops_daily.py#L106))
+### 1-6. `dbt_run`, `dbt_test` ([L131–133](../airflow/dags/ga4_ops_daily.py#L131))
 
 ```bash
 cd /opt/project/dbt && dbt seed ... && dbt run --profiles-dir . --vars '{run_date: "2020-12-17"}' --target prod
@@ -160,13 +164,13 @@ cd /opt/project/dbt && dbt test --profiles-dir . --vars '{run_date: "2020-12-17"
 - `--target test`면 마트가 `ga4_mart_test`에 써진다 (profiles.yml).
 - **왜 `dbt build`가 아니라 둘로 나눴나**: `build`는 테스트 실패 시 하위 모델을 건너뛴다 → 차단일의 `kpi_daily`가 비어 버림. 나누면 모델은 항상 만들어지고, 게이트는 `dbt test`의 종료 코드(실패 = 1)로 판정된다. BashOperator는 종료 코드가 0이 아니면 작업을 실패로 표시한다.
 
-### 1-7. `render_ok`, `render_blocked` ([L110–118](../airflow/dags/ga4_ops_daily.py#L110))
+### 1-7. `render_ok`, `render_blocked` ([L135–141](../airflow/dags/ga4_ops_daily.py#L135))
 
 - 둘 다 같은 `dashboard/render.py`를 부른다. `render_blocked`만 `--blocked-reason`을 붙여 "검수 실패" 페이지를 강제한다.
 - `trigger_rule="one_failed"`: 위쪽(upstream) 작업 중 **하나라도 실패하면** 실행된다. 모두 성공하면 `skipped`.
 - 테스트(`target=test`) 실행은 `site`가 `airflow/logs/site_test`라 실제 사이트에 섞이지 않는다.
 
-### 1-8. `publish` — 셸 스크립트 ([L120–143](../airflow/dags/ga4_ops_daily.py#L120))
+### 1-8. `publish` — 셸 스크립트 ([L143–169](../airflow/dags/ga4_ops_daily.py#L143))
 
 ```bash
 [ target != prod ] && exit 0                      # 테스트는 게시 안 함
@@ -182,16 +186,25 @@ echo "published"                                  # 이 마지막 줄이 XCom �
 - 토큰을 URL(`https://토큰@github.com`)에 넣지 않고 **HTTP 헤더**로만 보낸다 → git이 에러를 낼 때 URL을 출력해도 토큰이 로그에 안 남는다.
 - **항상 push** 하는 이유: 예전에 커밋만 되고 push가 실패한 적이 있었다. "커밋할 게 없으면 끝"으로 짜면 그 커밋이 영영 안 올라간다.
 
-### 1-9. `gate_result` — 최종 판정 ([L146–154](../airflow/dags/ga4_ops_daily.py#L146))
+### 1-9. `gate_result` — 최종 판정과 실패 알림 ([L171–195](../airflow/dags/ga4_ops_daily.py#L171))
 
 ```python
-if ti.xcom_pull(task_ids="render_blocked"):   raise AirflowFailException(...)   # 차단된 날
-if ti.xcom_pull(task_ids="publish") is None:  raise AirflowFailException(...)   # 게시 실패
+if ti.xcom_pull(task_ids="render_blocked"):    verdict = "차단"        # 차단된 날
+elif ti.xcom_pull(task_ids="publish") is None: verdict = "게시 실패"   # 게시 실패
+else: return                                                           # 정상 → 초록
+states = ti.get_task_states(dag_id=..., run_ids=[run_id])             # 어느 작업이 실패했나
+open_issue(f"[ga4_ops_daily] 데이터 {data_date} {verdict}", 본문)      # GitHub 이슈 1건
+raise AirflowFailException(msg)                                        # 실행 빨간색
 ```
 
 - DAG 실행의 색(성공/실패)은 **마지막(리프) 작업**의 결과로 정해진다. 그래서 맨 끝에 판정 작업을 둔다.
 - XCom 트릭: BashOperator는 마지막 출력 줄을 XCom에 저장한다. `render_blocked`가 실행됐으면 값이 있고(= 차단), `publish`가 끝까지 갔으면 `"published"`가 있다. 실패했거나 건너뛰었으면 `None`.
 - `trigger_rule="all_done"`: 위가 성공이든 실패든 **끝나기만 하면** 실행.
+- **실패 알림** ([`open_issue()` L50–64](../airflow/dags/ga4_ops_daily.py#L50)): 빨간 실행마다 GitHub 이슈를 하나 연다. 본문에는 판정, 데이터 날짜, 실행 ID, 실패한 작업, Airflow 로그 링크가 들어간다. `target=test` 실행은 제목 앞에 `[test]`가 붙는다.
+  - 왜 작업마다가 아니라 여기서 보내나: `gate_result`는 항상 실행되는 마지막 작업이라 실행당 **딱 한 번**, 차단인지 게시 실패인지 **판정과 함께** 보낼 수 있다. 작업마다 콜백으로 보내면 하루에 여러 통이 오고 원인도 섞인다.
+  - 이슈를 못 만들어도(네트워크, 권한) 로그에만 남기고 판정은 그대로 빨간색이다. 알림 실패가 판정을 가리면 안 된다.
+  - 토큰에 Issues 쓰기 권한이 필요하다 (`publish`가 쓰는 같은 `GITHUB_TOKEN`).
+  - 계기: 처음엔 로그만 남겼는데, 11/28~11/30에 GitHub 토큰 문제로 push가 막혀 사이트가 사흘 멈춘 것을 로그를 열어 보기 전까지 몰랐다.
 
 ---
 
@@ -308,6 +321,43 @@ cross join unnest([                                       -- L22: 세션 1행을
 
 - CSV 파일을 `dbt seed`로 테이블로 올린 것. 새 사고가 생기면 **한 줄 추가**만 하면 `dq_daily` 기준선과 `kpi_daily` 비교에서 자동으로 빠진다. 규칙을 코드에 박아 넣지 않고 데이터로 관리하는 방식.
 
+### 2-9. 시멘틱 레이어 — [_semantic.yml](../dbt/models/mart/_semantic.yml)
+
+**지금까지의 방식**: 지표 정의(docs/02)를 보고 사람이 집계 SQL을 직접 쓴다 → `kpi_daily.sql`.
+**시멘틱 레이어 방식**: 지표 정의를 YAML에 적어 두면, **MetricFlow**(`mf` 명령)가 질문마다 집계 SQL을 만들어 실행한다.
+
+```text
+f_sessions (dbt SQL, 사람이 씀)
+   │
+   ▼  _semantic.yml: "매출 = revenue 합, 날짜·기기·신규/재방문으로 쪼갤 수 있음"
+mf query --metrics revenue --group-by metric_time__week,session_day__device_group
+   │  MetricFlow가 SQL을 생성 → BigQuery 실행
+   ▼
+결과 표
+```
+
+| YAML 항목 | 뜻 |
+|---|---|
+| `semantic_models: sessions` | 바탕 테이블 `f_sessions`. 1행 = 세션 × 날짜 |
+| `entities` | 행을 구분하는 키 (`session_day_key`) |
+| `dimensions` | 쪼갤 수 있는 기준: `session_date`(시간), `device_group`, `visitor_type` |
+| `measures` | 더할 수 있는 값: `sessions`(행 수), `orders`, `revenue`(합) |
+| `metrics` | 사람이 부르는 지표. K01~K03은 measure 그대로, K04 전환율·K05 객단가는 `ratio`(합계 ÷ 합계) |
+
+- 사람이 SQL을 각자 짜면 같은 "매출"도 사람마다 다르게 나올 수 있다(중복 처리, 세금 포함 여부). 여기서는 **지표 이름만 말하고 계산은 YAML 한 곳**에서 정해진다.
+- 정의해 둔 지표와 기준만 물을 수 있다. 바탕 테이블(`f_sessions`)이 틀리면 YAML이 맞아도 숫자가 틀린다.
+- `mf --explain`을 붙이면 실행 대신 생성된 SQL을 보여 준다. 전환율이 "일별 비율의 평균"이 아니라 "합계 ÷ 합계"로 계산되는 걸 직접 확인할 수 있다.
+- [metricflow_time_spine.sql](../dbt/models/mart/metricflow_time_spine.sql): MetricFlow가 날짜 축으로 쓰는 날짜 표(view). 매일 `dbt run`에 같이 만들어지지만 비용은 거의 없다.
+- **매일 게시되는 숫자는 여전히 `kpi_daily`**가 만든다. 비교 기준(결함 구간 제외, 유효일 5일 규칙)과 품질 게이트가 `kpi_daily`에 묶여 있고, 라이브 운영 중이라 바꾸지 않았다.
+
+**검증** — [verify_semantic_layer.py](../dbt/verify_semantic_layer.py):
+1. 날짜 × 구분(전체·기기·신규/재방문) × K01~K05를 `kpi_daily`와 대조 (건수는 정확히, 금액·비율은 반올림 오차만)
+2. 기간 합계를 `f_orders`를 직접 합한 값과 대조 (`f_sessions`를 거치지 않는 독립 경로)
+3. README의 기준 숫자와 대조 (데이터가 그 구간을 다 덮을 때만)
+
+- 함정: `mf`는 YAML을 직접 읽지 않고 **마지막 `dbt parse`가 만든 `target/semantic_manifest.json`**을 읽는다. YAML을 고치고 parse하지 않으면 예전 정의로 계산된다. 그래서 스크립트가 시작할 때 항상 `dbt parse`를 먼저 한다.
+- 검증 장치 시험: 객단가 분모를 일부러 `sessions`로 바꾸면 235건 불일치로 실패하고, 되돌리면 통과한다.
+
 ---
 
 ## 3. 대시보드 — [dashboard/render.py](../dashboard/render.py)
@@ -365,8 +415,15 @@ cross join unnest([                                       -- L22: 세션 1행을
 5. **게이트를 일부러 터뜨려 보기**: [dq_daily.sql L21](../dbt/models/mart/dq_daily.sql#L21)의 `dq2_block`을 `0.01`로 바꾸고 테스트 target으로 12/18을 run → test. `gate_block`이 실패하나? (**확인 후 반드시 원래 값 0.4로 되돌리기**)
 
 6. **Airflow에서 테스트 실행 따라가기**: UI → `ga4_ops_daily` → ▶ Trigger → conf에 `{"data_date": "2021-01-26", "target": "test"}`. 그래프에서 어느 작업이 빨간색/분홍색(upstream_failed)/회색(skipped)이 되는지, `dbt_test` 로그에서 어떤 테스트가 실패했는지 확인. 0-1의 표와 비교.
+   - **주의**: 차단되면 `gate_result`가 공개 저장소에 `[test] ...` 이슈를 연다. 확인했으면 이슈를 닫는다.
 
-7. **질문에 스스로 답해 보기** (답은 이 문서 안에 있음)
+7. **시멘틱 레이어로 질문하기** (읽기 전용)
+   ```bash
+   DBT_PROFILES_DIR=. ../.venv/bin/mf query --metrics revenue,order_conversion_rate --group-by metric_time__week,session_day__visitor_type
+   ```
+   → 같은 명령에 `--explain`을 붙여 생성된 SQL을 보고, `kpi_weekly`의 값과 무엇이 다른지 생각해 보기 (힌트: 주간 세션을 세는 방식).
+
+8. **질문에 스스로 답해 보기** (답은 이 문서 안에 있음)
    - `max_active_runs`를 3으로 바꾸면 어떤 결과가 틀어질 수 있나?
    - `render_blocked`의 trigger_rule을 기본값(all_success)으로 두면 어떻게 되나?
    - `kpi_daily`의 `wow`를 `left join`으로 바꾸면 "비교 불가"는 어떻게 표시될까?

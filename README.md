@@ -66,18 +66,41 @@ Google Merchandise Store(구글 굿즈 쇼핑몰)의 **운영 담당자**가 매
 
 ## 5. 아키텍처
 
-```text
-GA4 raw (BigQuery 공개 데이터)
-   │  Airflow  ga4_ops_daily  매일 07:00 KST, 데이터 하루씩
-   ▼
-check_raw      BigQueryTableExistenceSensor (10분 간격, 최대 6시간 대기)
-dbt_run        stg_events → f_orders · f_sessions → dq_daily → kpi_daily · kpi_weekly
-dbt_test       품질 게이트 (error = 차단, warn = 경고)
-render_ok      마트를 직접 조회해 정적 HTML 생성 (탭: 개요 / 퍼널·구분 / 데이터 품질)
-render_blocked 위 단계 중 하나라도 실패하면 "검수 실패" 페이지 생성
-publish        gh-pages 브랜치에 push → GitHub Pages (브랜치 이력 = 날짜별 게시 기록)
-gate_result    차단되었거나 게시가 실패하면 실행을 빨간색으로 남김
+```mermaid
+flowchart TB
+    RAW[("GA4 raw<br/>BigQuery 공개 데이터")]
+    subgraph LOCAL["로컬 Mac · Docker Airflow — ga4_ops_daily, 매일 07:00 KST"]
+        direction LR
+        R["resolve_date<br/>데이터 날짜 계산"] --> C["check_raw<br/>원천 도착 대기"] --> DR["dbt_run<br/>마트 생성"] --> DT["dbt_test<br/>품질 게이트"]
+        DT --> OK["render_ok<br/>KPI 페이지"]
+        C -. 실패 .-> BL["render_blocked<br/>검수 실패 페이지"]
+        DR -. 실패 .-> BL
+        DT -. 실패 = 차단 .-> BL
+        OK --> P["publish<br/>gh-pages에 push"]
+        BL --> P
+        P --> G["gate_result<br/>최종 판정"]
+    end
+    subgraph GH["GitHub"]
+        direction LR
+        GP["gh-pages 브랜치<br/>날짜별 게시 이력"] --> PB["pages-build-deployment<br/>자동 배포"] --> SITE["대시보드<br/>github.io"]
+        ISSUE["GitHub 이슈<br/>실패 알림"]
+    end
+    RAW --> C
+    P --> GP
+    G -. 차단·게시 실패 .-> ISSUE
 ```
+
+| 작업 | 하는 일 |
+|---|---|
+| `check_raw` | `BigQueryTableExistenceSensor`. 10분 간격으로 최대 6시간 대기 |
+| `dbt_run` | stg_events → f_orders · f_sessions → dq_daily → kpi_daily · kpi_weekly |
+| `dbt_test` | 품질 게이트 (error = 차단, warn = 경고) |
+| `render_ok` | 마트를 직접 조회해 정적 HTML 생성 (탭: 개요 / 퍼널·구분 / 데이터 품질) |
+| `render_blocked` | 위 단계 중 하나라도 실패하면 "검수 실패" 페이지 생성 |
+| `publish` | gh-pages 브랜치에 push → GitHub Pages가 자동 배포 (브랜치 이력 = 날짜별 게시 기록) |
+| `gate_result` | 차단되었거나 게시가 실패하면 실행을 빨간색으로 남기고 **GitHub 이슈를 연다** |
+
+**실패 알림을 이슈로 바꾼 이유**: 처음에는 실패를 Airflow 로그에만 남겼습니다. 11/28~11/30에 GitHub 토큰 문제로 push가 막혀 사이트가 사흘 동안 멈췄는데, 로그를 직접 열어 보기 전까지 몰랐습니다. 지금은 빨간 실행마다 이슈가 하나 열려서(판정, 데이터 날짜, 실패한 작업, 로그 링크) GitHub 앱 알림으로 바로 옵니다.
 
 | dbt 모델 | 1행 = | 용도 |
 |---|---|---|
@@ -88,6 +111,8 @@ gate_result    차단되었거나 게시가 실패하면 실행을 빨간색으�
 | `dq_daily` | 날짜 × 체크 | 품질 판정과 진단 정보 |
 | `data_incidents` (seed) | 결함 구간 | 비교 기준에서 자동 제외 |
 
+**시멘틱 레이어 (MetricFlow)**: K01~K05(매출, 주문, 세션, 주문 전환율, 객단가)를 [`_semantic.yml`](dbt/models/mart/_semantic.yml)에 한 번만 정의했습니다. 날짜·기기·신규/재방문으로 쪼개 보는 분석은 SQL을 새로 짜지 않고 `mf query`로 같은 정의를 씁니다. 매일 게시되는 숫자는 계속 `kpi_daily`가 만들고, 시멘틱 레이어는 분석과 대조 검증용입니다.
+
 ## 6. 도구 선택
 
 자세한 의사결정 기록(ADR)은 [설계 문서 §5](docs/01_design.md)에, 이전 버전과의 비교는 [여기](docs/05_vs_github_actions.md)에 있습니다.
@@ -97,6 +122,7 @@ gate_result    차단되었거나 게시가 실패하면 실행을 빨간색으�
 | 웨어하우스 | BigQuery | GA4가 원본을 자동으로 보내 주는 곳. 다른 웨어하우스는 옮기는 단계만 늘어남 |
 | 변환 | dbt Core | 테스트 심각도 warn/error가 경고/차단 게이트에 그대로 대응. `insert_overwrite`로 재실행해도 결과가 같음. 정의서를 코드 옆에 둠 |
 | 오케스트레이션 | Airflow (로컬 Docker) | 백필·catchup, 작업 의존성, 재시도, 날짜별 실행 이력. 이전 버전(GitHub Actions)에서 예약 실행이 4~5시간 밀렸고 백필이 없었음 |
+| 지표 정의 | MetricFlow (dbt Core, 로컬) | 지표 정의를 YAML 한 곳에 두고 조회 SQL은 도구가 만듦 → 누가 물어도 같은 정의. 외부 BI 연결(API)은 dbt Cloud 기능이라 쓰지 않음 |
 | 대시보드 | 정적 HTML (Power BI 스타일) | 게이트를 통과한 날에만 게시되고 차단일엔 "검수 실패". BI 도구는 테이블에 실시간으로 붙어 있어서 차단돼도 숫자가 보임 |
 
 ## 7. 과거 데이터로 "매일 도는" 모습 만들기
@@ -122,8 +148,9 @@ DAG를 켠 날 (11/26)  → 11/30 ~ 1/10 (42일)을 catchup으로 백필  → 42
 | 백필 결과 | 11/30~1/10: 주문 2,642 · 매출 $182,560 · 세션 175,174 — staging에서 독립 재계산한 값과 일치 |
 | 게이트가 사고를 막는가 | 1/26 재현 → DQ2 60.8%로 차단, 검수 실패 페이지만 생성, 실행 빨간색 ([기록](docs/04_incident_0126.md)) |
 | 원천이 안 오면 | 없는 날짜(2/1)로 시험 → Sensor가 다시 확인하다 기한 초과 → 검수 실패 페이지 |
+| 시멘틱 레이어가 같은 숫자를 내는가 | [`verify_semantic_layer.py`](dbt/verify_semantic_layer.py): 11/30~1/15 날짜 × 구분 5개 × 지표 5개 = 값 1,175개가 `kpi_daily`와 모두 일치. 합계는 `f_orders`를 직접 합한 값, 백필 기준 숫자와도 일치. 객단가 분모를 일부러 틀리게 바꾸면 235건 불일치로 실패 |
 
-라이브 14일이 끝나면(12/10) 56일 전체를 위 기준 숫자와 다시 대조합니다.
+라이브 14일이 끝나면(12/10) 56일 전체를 위 기준 숫자와 다시 대조합니다. 시멘틱 레이어 검증도 그때 56일로 다시 돌립니다.
 
 ## 9. 한계
 
@@ -140,6 +167,11 @@ DAG를 켠 날 (11/26)  → 11/30 ~ 1/10 (42일)을 catchup으로 백필  → 42
 python3 -m venv .venv && .venv/bin/pip install dbt-core==1.12.7 dbt-bigquery==1.12.4
 cd dbt && GCP_KEYFILE=~/.gcp/<key>.json ../.venv/bin/dbt build --profiles-dir . --vars '{run_date: "2020-12-17"}'
 
+# 1-1) 시멘틱 레이어 조회와 검증 (dbt/ 폴더에서)
+../.venv/bin/pip install dbt-metricflow==0.16.0
+DBT_PROFILES_DIR=. GCP_KEYFILE=~/.gcp/<key>.json ../.venv/bin/mf query --metrics revenue,order_conversion_rate --group-by metric_time__week,session_day__device_group
+GCP_KEYFILE=~/.gcp/<key>.json ../.venv/bin/python verify_semantic_layer.py
+
 # 2) Airflow (Docker)
 cp airflow/.env.example airflow/.env      # 키 경로, 운영 시작일, GitHub 토큰 입력
 git clone --branch gh-pages https://github.com/hoooon6223/ga4-airflow-bi.git .pages
@@ -150,7 +182,8 @@ cd airflow && docker compose build airflow-init && docker compose up -d   # http
 
 ```text
 docs/        01 설계 · 02 지표 정의서 · 03 구현 계획 · 04 사고 기록 · 05 이전 버전과 비교
-dbt/         models/staging, models/mart, tests(게이트), seeds(결함 구간), analyses(기준값 계산)
+dbt/         models/staging, models/mart(+ _semantic.yml 시멘틱 레이어), tests(게이트), seeds(결함 구간),
+             analyses(기준값 계산), verify_semantic_layer.py(시멘틱 레이어 검증)
 dashboard/   render.py (마트 직접 조회 → HTML), templates/
 airflow/     Dockerfile, docker-compose.yaml, dags/ga4_ops_daily.py
 ```

@@ -382,7 +382,7 @@ GA4 raw (public, 읽기 전용)
 - dbt 프로젝트와 Airflow Docker 구성의 세부 (Airflow에서 dbt를 부르는 방식: BashOperator, Cosmos 등)
 - 컬럼 이름, 파일 구조
 - DQ1, DQ3, DQ4, DQ5 기준값 계산 (§4.4의 방법을 따른다)
-- 알림 채널
+- 알림 채널 → 2026-12-01: GitHub 이슈로 정함. 빨간 실행(차단·게시 실패)마다 `gate_result`가 이슈를 1건 연다 ([README §5](../README.md#5-아키텍처))
 - HTML 템플릿과 차트 라이브러리
 
 ## 10. 검토 후 확정한 것 [정함]

@@ -110,7 +110,7 @@ ga4-airflow-bi/
 | # | 작업 | 검증 |
 |---|---|---|
 | 6-1 | 공식 `docker-compose.yaml` 기반 구성. 커스텀 Dockerfile에서 dbt를 **별도 가상환경**에 설치 (Airflow와 dbt의 패키지 충돌 방지). 서비스 계정 키는 볼륨으로 마운트 | `docker compose up` 후 Airflow UI 접속 |
-| 6-2 | DAG `ga4_ops_daily`: `check_raw`(`BigQueryTableExistenceSensor`, 10분 간격·6시간 대기 후 실패) → `dbt_run` → `dbt_test`(게이트) → `render_dashboard` → `publish`. `dbt build`가 아니라 run/test로 나눈다 (설계 문서 §8). 실패 시 알림 콜백 (기본은 로그, Slack webhook은 선택) | 그래프 화면에 작업이 순서대로 보인다 |
+| 6-2 | DAG `ga4_ops_daily`: `check_raw`(`BigQueryTableExistenceSensor`, 10분 간격·6시간 대기 후 실패) → `dbt_run` → `dbt_test`(게이트) → `render_dashboard` → `publish`. `dbt build`가 아니라 run/test로 나눈다 (설계 문서 §8). 실패 시 알림 콜백 (기본은 로그, Slack webhook은 선택) → 2026-12-01: 로그만으로는 놓쳐서 GitHub 이슈로 바꿈 | 그래프 화면에 작업이 순서대로 보인다 |
 | 6-3 | 날짜 대응: `data_date = logical_date − offset`. offset은 Airflow Variable로 둔다 (켜는 날 정함). `catchup=True`, `max_active_runs=1`, `depends_on_past=False`, 스케줄 07:00 KST | 수동 실행 시 의도한 데이터 날짜가 로그에 찍힌다 |
 | 6-4 | 개발용으로 짧게 확인: offset을 임시로 잡고 3일치만 catchup | 3일이 날짜 순서대로 하나씩 성공한다 |
 | 6-5 | 차단 시나리오: 테스트 target으로 1/26을 수동 실행 | `dbt_build` 실패 → `render_dashboard`·`publish`는 실행되지 않음(upstream_failed) → 검수 실패 페이지만 생성, 알림 로그 확인 |
