@@ -39,7 +39,7 @@ resolved >> check_raw >> dbt_run >> dbt_test >> render_ok          # 정상 경�
 
 **정상인 날과 차단된 날, 작업 상태가 어떻게 달라지나**
 
-| 작업 | 정상인 날 | 차단된 날 (예: 1/26) | 원천이 안 온 날 |
+| 작업 | 정상인 날 | 차단된 날 | 원천이 안 온 날 |
 |---|---|---|---|
 | resolve_date | ✅ success | ✅ success | ✅ success |
 | check_raw | ✅ success | ✅ success | ❌ failed (6시간 기다린 뒤) |
@@ -414,7 +414,7 @@ mf query --metrics revenue --group-by metric_time__week,session_day__device_grou
 
 5. **게이트를 일부러 터뜨려 보기**: [dq_daily.sql L21](../dbt/models/mart/dq_daily.sql#L21)의 `dq2_block`을 `0.01`로 바꾸고 테스트 target으로 12/18을 run → test. `gate_block`이 실패하나? (**확인 후 반드시 원래 값 0.4로 되돌리기**)
 
-6. **Airflow에서 테스트 실행 따라가기**: UI → `ga4_ops_daily` → ▶ Trigger → conf에 `{"data_date": "2021-01-26", "target": "test"}`. 그래프에서 어느 작업이 빨간색/분홍색(upstream_failed)/회색(skipped)이 되는지, `dbt_test` 로그에서 어떤 테스트가 실패했는지 확인. 0-1의 표와 비교.
+6. **Airflow에서 테스트 실행 따라가기**: 5번처럼 기준을 낮춘 상태에서 UI → `ga4_conversion_daily` → ▶ Trigger → conf에 `{"data_date": "2020-12-18", "target": "test"}`. 그래프에서 어느 작업이 빨간색/분홍색(upstream_failed)/회색(skipped)이 되는지, `dbt_test` 로그에서 어떤 테스트가 실패했는지 확인. 0-1의 표와 비교.
    - **주의**: 차단되면 `gate_result`가 공개 저장소에 `[test] ...` 이슈를 연다. 확인했으면 이슈를 닫는다.
 
 7. **시멘틱 레이어로 질문하기** (읽기 전용)

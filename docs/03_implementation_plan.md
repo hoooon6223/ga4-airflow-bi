@@ -25,7 +25,7 @@
 
 ```text
 ga4-airflow-bi/
-├── docs/                  설계, 정의서, 계획, 사고 기록
+├── docs/                  설계, 정의서, 계획
 ├── dbt/                   dbt 프로젝트
 │   ├── models/staging/    stg_events
 │   ├── models/mart/       f_orders, f_sessions, kpi_daily, kpi_weekly, dq_daily
@@ -56,7 +56,7 @@ ga4-airflow-bi/
 |---|---|---|
 | 1-1 | 가상환경에 `dbt-core` + `dbt-bigquery` 설치, `dbt init`, profiles 설정 (서비스 계정 키, 운영 target `ga4_mart` / 테스트 target `ga4_mart_test`) | `dbt debug` 통과 |
 | 1-2 | source 정의: `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*` | `dbt ls`에 source가 보인다 |
-| 1-3 | `stg_events` 모델: 배열 펼치기, 세션 키, device(데스크톱/모바일), session_number, 거래번호 없는 구매·빈 구매 플래그. 날짜 파티션, `insert_overwrite`, `var('run_date')`로 하루 처리. 최초 1회는 11/1~1/31 전체를 full-refresh | 날짜별 행 수가 raw `events_YYYYMMDD`의 행 수와 일치한다 (92일 전부) |
+| 1-3 | `stg_events` 모델: 배열 펼치기, 세션 키, device(데스크톱/모바일), session_number, 거래번호 없는 구매·빈 구매 플래그. 날짜 파티션, `insert_overwrite`, `var('run_date')`로 하루 처리. 최초 1회는 운영 기간 전체를 full-refresh | 날짜별 행 수가 raw `events_YYYYMMDD`의 행 수와 일치한다 (운영 기간 전부) |
 | 1-4 | 같은 날짜를 두 번 실행 | 두 번째 실행 후에도 행 수와 합계가 같다 (멱등성) |
 
 🧑 **오너 확인**: `ref`, `source`, 증분 모델, `insert_overwrite`가 실제로 무엇을 하는지 실행 결과로 본다.
@@ -76,7 +76,7 @@ ga4-airflow-bi/
 
 | # | 작업 | 검증 |
 |---|---|---|
-| 3-1 | seed `data_incidents.csv` (11/1~11/29, 1/25~1/31 + 사유) | `dbt seed` 후 테이블 확인 |
+| 3-1 | seed `data_incidents.csv` (비교에서 뺄 날짜 구간 + 사유) | `dbt seed` 후 테이블 확인 |
 | 3-2 | `kpi_daily`: 날짜 × 구분(전체 / 데스크톱 / 모바일 / 신규 / 재방문). K01~K05, F01~F13, S01 | 운영 기간 합계 기준: 신규 주문 1,125 / 재방문 2,107 / 데스크톱 1,868 / 모바일 1,364 |
 | 3-3 | 비교 컬럼: 지난주 같은 요일 대비, 7일 평균 대비. 제외일 규칙 (비교 불가, 유효일 5일 미만이면 비움) | 12/7이 첫 비교일이다. 제외일을 하나 가짜로 넣었을 때 규칙대로 비워진다 |
 | 3-4 | `kpi_weekly`: 월~일 8주, 세션은 주 단위 서로 다른 세션 수 | 주간 세션 ≤ 일별 세션의 합 |
@@ -88,11 +88,11 @@ ga4-airflow-bi/
 
 | # | 작업 | 검증 |
 |---|---|---|
-| 4-1 | `analyses/`에 기준값 계산 SQL 작성: DQ1(이벤트 총량), DQ3(이벤트별 세션), DQ4(매출 대사), DQ5(다중 주문 세션). 대상 기간 11/12~1/31 | 일별 분포표가 나온다 |
-| 4-2 | 🧑 **오너 확인**: 분포를 보고 DQ1, DQ3, DQ4, DQ5 기준값을 함께 정한다. DQ2와 같은 방식(평소 최대치와 사고 사이, 최소 건수 조건)으로 정하고 정의서에 근거와 함께 기록 | 정의서의 [미정]이 모두 채워진다 |
+| 4-1 | `analyses/`에 기준값 계산 SQL 작성: DQ1(이벤트 총량), DQ3(이벤트별 세션), DQ4(매출 대사), DQ5(다중 주문 세션). 대상 기간은 운영 기간 | 일별 분포표가 나온다 |
+| 4-2 | 🧑 **오너 확인**: 분포를 보고 DQ1, DQ3, DQ4, DQ5 기준값을 함께 정한다. DQ2와 같은 방식(평소 최대치에 여유, 최소 건수 조건)으로 정하고 정의서에 근거와 함께 기록 | 정의서의 [미정]이 모두 채워진다 |
 | 4-3 | `dq_daily` 모델: 날짜 × 체크별 값, 기준, 판정, 진단 정보(기기·브라우저 분포, 사용자·세션 집중도) | 운영 기간 56일 모두 "차단" 0건. DQ2 하루 최대 14.3%(1/17) |
 | 4-4 | 게이트 테스트: `tests/`에 severity `error`(차단), `warn`(경고) 테스트 | 운영 기간에 `dbt build`가 error 없이 끝난다 |
-| 4-5 | **1/26 사고 재현**: 테스트 target(`ga4_mart_test`)에 1/26을 실행 | DQ2 = 60.8%로 error 테스트가 실패하고, `dbt build`의 종료 코드가 0이 아니다 |
+| 4-5 | **차단 동작 확인**: 테스트 target(`ga4_mart_test`)에서 기준값을 일부러 낮춰 실행 | error 테스트가 실패하고, `dbt build`의 종료 코드가 0이 아니다 |
 | 4-6 | 모델과 컬럼 `description`에 정의서 문장을 옮기고 `dbt docs generate` | 문서 사이트에서 지표 정의가 보인다 |
 
 ## 5단계. 대시보드 HTML
@@ -101,7 +101,7 @@ ga4-airflow-bi/
 |---|---|---|
 | 5-1 | 🧑 **오너 확인**: 화면 초안(목업)을 보고 배치를 정한다. 위에서부터 ① 오늘 볼 것 ② 어디서 변했나 ③ 세부·품질 | 배치 확정 |
 | 5-2 | `dashboard/render.py`: `kpi_daily`, `kpi_weekly`, `dq_daily`를 읽어 날짜별 HTML 생성 (Jinja 템플릿, Power BI 스타일) | 12/7, 12/30(정상 판정 사례)을 렌더링해서 숫자를 마트와 대조 |
-| 5-3 | 차단 화면: 판정이 차단이면 KPI 대신 "검수 실패" 페이지 | 1/26 테스트 데이터로 "검수 실패" 페이지가 생성된다 |
+| 5-3 | 차단 화면: 판정이 차단이면 KPI 대신 "검수 실패" 페이지 | 차단된 테스트 데이터로 "검수 실패" 페이지가 생성된다 |
 | 5-4 | 각주: "빈 구매로 주문·매출 약 4~5% 과소 집계", "퍼널 구매 세션 < 주문 수", "비교 불가" 표시 | 화면에서 확인 |
 | 5-5 | 목록 페이지(날짜별 아카이브) | 링크가 모두 열린다 |
 
@@ -113,7 +113,7 @@ ga4-airflow-bi/
 | 6-2 | DAG `ga4_ops_daily`: `check_raw`(`BigQueryTableExistenceSensor`, 10분 간격·6시간 대기 후 실패) → `dbt_run` → `dbt_test`(게이트) → `render_dashboard` → `publish`. `dbt build`가 아니라 run/test로 나눈다 (설계 문서 §8). 실패 시 알림 콜백 (기본은 로그, Slack webhook은 선택) → 2026-12-01: 로그만으로는 놓쳐서 GitHub 이슈로 바꿈 | 그래프 화면에 작업이 순서대로 보인다 |
 | 6-3 | 날짜 대응: `data_date = logical_date − offset`. offset은 Airflow Variable로 둔다 (켜는 날 정함). `catchup=True`, `max_active_runs=1`, `depends_on_past=False`, 스케줄 07:00 KST | 수동 실행 시 의도한 데이터 날짜가 로그에 찍힌다 |
 | 6-4 | 개발용으로 짧게 확인: offset을 임시로 잡고 3일치만 catchup | 3일이 날짜 순서대로 하나씩 성공한다 |
-| 6-5 | 차단 시나리오: 테스트 target으로 1/26을 수동 실행 | `dbt_build` 실패 → `render_dashboard`·`publish`는 실행되지 않음(upstream_failed) → 검수 실패 페이지만 생성, 알림 로그 확인 |
+| 6-5 | 차단 시나리오: 테스트 target에서 차단되도록 만든 날짜를 수동 실행 | `dbt_build` 실패 → `render_dashboard`·`publish`는 실행되지 않음(upstream_failed) → 검수 실패 페이지만 생성, 알림 로그 확인 |
 | 6-6 | 멱등성: 같은 날짜를 Airflow에서 "Clear"로 다시 실행 | 마트 결과가 같다 |
 
 🧑 **오너 확인**: Airflow UI에서 DAG 그래프, 날짜별 실행 이력, 실패한 작업의 로그를 직접 본다.
@@ -140,7 +140,6 @@ ga4-airflow-bi/
 | # | 작업 | 검증 |
 |---|---|---|
 | 9-1 | README: 목적 → 데이터 상태 → 정의 → 품질 게이트 → 도구 선택(ADR) → 결과 화면 | 🧑 오너 검토 |
-| 9-2 | `docs/04_incident_0126.md`: 1/26 사고 재현 기록 (감지 → 위치 판별 → 요청 내용 → 처리) | 🧑 오너 검토 |
 | 9-3 | `ga4-ops-bi`(GitHub Actions)와의 비교: 시작 지연, 백필, 게이트 구현 방식 | 🧑 오너 검토 |
 
 ---

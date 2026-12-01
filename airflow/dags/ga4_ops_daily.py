@@ -35,13 +35,15 @@ DBT = "cd /opt/project/dbt && /opt/dbt-venv/bin/dbt"
 PY = "cd /opt/project && /opt/dbt-venv/bin/python"
 X = "ti.xcom_pull(task_ids='resolve_date')"
 
+DAG_ID = "ga4_conversion_daily"   # product-team purchase-conversion dashboard
+
 log = logging.getLogger(__name__)
 
 
 def alert(context):
     """Failure alert. Logged by default; extend here to send Slack/e-mail."""
     ti = context["ti"]
-    log.error("ALERT ga4_ops_daily: task %s failed for run %s", ti.task_id, context["run_id"])
+    log.error("ALERT %s: task %s failed for run %s", DAG_ID, ti.task_id, context["run_id"])
 
 
 GITHUB_REPO = "hoooon6223/ga4-airflow-bi"
@@ -71,7 +73,7 @@ else:
 
 
 @dag(
-    dag_id="ga4_ops_daily",
+    dag_id=DAG_ID,
     schedule=schedule,
     start_date=start,
     end_date=end,
@@ -86,7 +88,7 @@ else:
     tags=["ga4", "dbt", "dashboard"],
     doc_md=__doc__,
 )
-def ga4_ops_daily():
+def ga4_conversion_daily():
 
     @task(retries=0)
     def resolve_date(**context) -> dict:
@@ -185,7 +187,7 @@ echo "published"
         failed = [f"`{t}` ({s})" for t, s in states.items() if s in ("failed", "upstream_failed")]
         test = "[test] " if r.get("target") == "test" else ""
         open_issue(
-            f"{test}[ga4_ops_daily] 데이터 {r.get('data_date', '?')} {verdict}",
+            f"{test}[{DAG_ID}] 데이터 {r.get('data_date', '?')} {verdict}",
             f"- 판정: **{verdict}**\n"
             f"- 데이터 날짜: {r.get('data_date', '?')} (target={r.get('target', '?')})\n"
             f"- 실행: `{run_id}`\n"
@@ -199,4 +201,4 @@ echo "published"
     [render_ok, render_blocked] >> publish >> gate_result()
 
 
-ga4_ops_daily()
+ga4_conversion_daily()

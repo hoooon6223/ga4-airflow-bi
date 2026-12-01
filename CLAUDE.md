@@ -14,4 +14,4 @@ GA4 공개 데이터 → BigQuery·dbt·Airflow(로컬 Docker) → 품질 게이
 - 시험은 target=test 먼저. dbt는 run→test.
 
 ## 할 일
-12/10 최종 검증, 문서·포트폴리오 일괄 수정, 실패 알림 개선.
+12/15 최종 검증(라이브 12/2~12/15, DAG ga4_conversion_daily), 문서·포트폴리오 일괄 수정.
