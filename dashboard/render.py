@@ -38,19 +38,60 @@ def load(bq: bigquery.Client, dataset: str, d: date) -> dict:
     ds = f"`{PROJECT}.{dataset}`"
     kpi = rows(bq, f"SELECT * FROM {ds}.kpi_daily WHERE kpi_date = @d", d=d)
     trend = rows(bq, f"""
-        SELECT kpi_date, revenue, revenue_avg7, orders, sessions, order_cr, order_cr_avg7, aov,
-               view_rate, view_to_checkout, checkout_to_purchase, is_excluded_day
+        SELECT kpi_date, revenue, revenue_avg7, orders, sessions, purchase_sessions, order_cr, order_cr_avg7, aov,
+               view_rate, view_to_checkout, checkout_to_purchase,
+               view_rate_avg7, view_to_checkout_avg7, checkout_to_purchase_avg7, is_excluded_day
         FROM {ds}.kpi_daily
         WHERE segment_type = 'all' AND kpi_date BETWEEN DATE_SUB(@d, INTERVAL 27 DAY) AND @d
         ORDER BY kpi_date""", d=d)
     weekly = rows(bq, f"""
-        SELECT week_start, week_end, days_covered, sessions, orders, revenue, order_cr, aov
+        SELECT week_start, week_end, days_covered, sessions, orders, revenue, order_cr, aov,
+               view_sessions, checkout_sessions, purchase_sessions
         FROM {ds}.kpi_weekly
         WHERE segment_type = 'all' AND week_end < @d   -- completed weeks only: never show data after @d
-        ORDER BY week_start DESC LIMIT 8""", d=d)
+        ORDER BY week_start DESC LIMIT 9""", d=d)   # one extra week: the oldest shown week's 전주 대비
     dq = rows(bq, f"SELECT * FROM {ds}.dq_daily WHERE dq_date = @d ORDER BY check_id, check_name", d=d)
+    for r in kpi + trend:
+        derive(r)
     return {"kpi": {(r["segment_type"], r["segment_value"]): r for r in kpi},
-            "trend": trend, "weekly": list(reversed(weekly)), "dq": dq}
+            "trend": trend, "weekly": weekly_rows(list(reversed(weekly))), "dq": dq}
+
+
+def ratio(a, b):
+    return None if a is None or not b else a / b
+
+
+def prod3(a, b, c):
+    return None if None in (a, b, c) else a * b * c
+
+
+def derive(r: dict) -> None:
+    """K06 purchase-session conversion and K07 orders per purchase session (docs/02 지표 트리).
+    Their baselines are exact from stored ratio-of-sums columns: K06 = F10 x F11 x F12, K07 = K04 / K06."""
+    r["ps_cr"] = ratio(r.get("purchase_sessions"), r.get("sessions"))
+    r["ps_cr_avg7"] = prod3(r.get("view_rate_avg7"), r.get("view_to_checkout_avg7"), r.get("checkout_to_purchase_avg7"))
+    r["ps_cr_wow"] = prod3(r.get("view_rate_wow"), r.get("view_to_checkout_wow"), r.get("checkout_to_purchase_wow"))
+    r["opps"] = ratio(r.get("orders"), r.get("purchase_sessions"))
+    r["opps_avg7"] = ratio(r.get("order_cr_avg7"), r["ps_cr_avg7"])
+    r["opps_wow"] = ratio(r.get("order_cr_wow"), r["ps_cr_wow"])
+
+
+def weekly_rows(weeks: list[dict]) -> list[dict]:
+    """Completed weeks with step rates and %p change vs the previous week (docs/02 주간 표)."""
+    keys = {"ps_cr": ("purchase_sessions", "sessions"), "view_rate": ("view_sessions", "sessions"),
+            "v2c": ("checkout_sessions", "view_sessions"), "c2p": ("purchase_sessions", "checkout_sessions")}
+    out, prev = [], None
+    for w in weeks:
+        row = dict(w)
+        for k, (n, d) in keys.items():
+            row[k] = ratio(w[n], w[d])
+            consecutive = prev is not None and (w["week_start"] - prev["week_start"]).days == 7
+            pp = delta_pp(row[k], prev[k]) if consecutive else None
+            row[f"{k}_pp"] = None if pp is None else f"{pp:+.1f}%p" if k != "ps_cr" else f"{pp:+.2f}%p"
+            row[f"{k}_dir"] = direction(pp, eps=0.05)
+        out.append(row)
+        prev = row
+    return out[-8:]
 
 
 # ---------- formatting ----------
@@ -131,8 +172,9 @@ def build_view(data: dict, d: date, blocked_reason: str | None) -> dict:
     recent = data["trend"][-14:]
     p2 = lambda x: pct(x, 2)
     view["conv_tiles"] = [
-        tile("주문 전환율", a["order_cr"], a["order_cr_wow"], a["order_cr_avg7"], p2, last_wd,
-             spark(recent, "order_cr"), hero=True, rate=True, counts=(a["orders"], a["sessions"]), sub="주문 ÷ 세션"),
+        tile("구매 세션 전환율", a["ps_cr"], a["ps_cr_wow"], a["ps_cr_avg7"], p2, last_wd,
+             spark(recent, "ps_cr"), hero=True, rate=True, counts=(a["purchase_sessions"], a["sessions"]),
+             sub="구매 세션 ÷ 세션"),
         tile("상품 조회율", a["view_rate"], a["view_rate_wow"], a["view_rate_avg7"], pct, last_wd,
              spark(recent, "view_rate"), rate=True, counts=(a["view_sessions"], a["sessions"]), sub="상품 조회 ÷ 세션"),
         tile("조회 → 결제", a["view_to_checkout"], a["view_to_checkout_wow"], a["view_to_checkout_avg7"], pct,
@@ -147,15 +189,19 @@ def build_view(data: dict, d: date, blocked_reason: str | None) -> dict:
              spark(recent, "orders")),
         tile("세션", a["sessions"], a["sessions_wow"], a["sessions_avg7"], lambda x: f"{x:,.0f}", last_wd,
              spark(recent, "sessions")),
+        tile("주문 전환율", a["order_cr"], a["order_cr_wow"], a["order_cr_avg7"], p2, last_wd,
+             spark(recent, "order_cr"), rate=True, counts=(a["orders"], a["sessions"]), sub="주문 ÷ 세션"),
         tile("객단가", a["aov"], a["aov_wow"], a["aov_avg7"], money, last_wd, spark(recent, "aov")),
     ]
 
-    # 매출 = 세션 × 전환율 × 객단가 → ln(매출 변화) = 세 항의 ln 변화의 합 (7일 평균 대비, 정확히 분해됨)
+    # 매출 = 세션 × 구매 세션 전환율 × 구매 세션당 주문 수 × 객단가 → ln(매출 변화) = 네 항의 ln 변화의 합
+    # (7일 평균 대비, 기준값이 모두 분자 합 ÷ 분모 합이라 정확히 분해됨)
     factors = []
     if a["revenue_avg7"]:
         for key, label, cur, base in [
             ("sessions", "세션", a["sessions"], a["sessions_avg7"]),
-            ("order_cr", "주문 전환율", a["order_cr"], a["order_cr_avg7"]),
+            ("ps_cr", "구매 세션 전환율", a["ps_cr"], a["ps_cr_avg7"]),
+            ("opps", "세션당 주문 수", a["opps"], a["opps_avg7"]),
             ("aov", "객단가", a["aov"], a["aov_avg7"]),
         ]:
             r = delta(cur, base)
@@ -180,7 +226,8 @@ def build_view(data: dict, d: date, blocked_reason: str | None) -> dict:
                      "cr_avg7_pp": delta_pp(s["order_cr"], s["order_cr_avg7"]),
                      "cr_dir": direction(delta_pp(s["order_cr"], s["order_cr_avg7"]), eps=0.05),
                      "sessions_avg7": delta(s["sessions"], s["sessions_avg7"]),
-                     "steps": [step_cmp(s, k, nk) for k, nk in FUNNEL_RATES]})
+                     "steps": [step_cmp(s, k, nk) for k, nk in FUNNEL_RATES],
+                     "ps": ps_cmp(s)})
     view["segments"] = segs
 
     cmp = {k: step_cmp(a, k, nk) for k, nk in FUNNEL_RATES}
@@ -212,6 +259,12 @@ def step_cmp(row, key, n_key):
     pp = delta_pp(rate, base)
     return {"rate": rate, "base": base, "num": row[NUMERATORS[key]], "den": row[n_key],
             "dir": direction(pp, eps=0.05), "pp_fmt": None if pp is None else f"{pp:+.1f}%p"}
+
+
+def ps_cmp(row):
+    pp = delta_pp(row["ps_cr"], row["ps_cr_avg7"])
+    return {"rate": row["ps_cr"], "base": row["ps_cr_avg7"], "num": row["purchase_sessions"], "den": row["sessions"],
+            "dir": direction(pp, eps=0.05), "pp_fmt": None if pp is None else f"{pp:+.2f}%p"}
 
 
 def tile(label, cur, wow, avg7, vfmt, weekday, sparkline, hero=False, rate=False, counts=None, sub=None):
@@ -255,8 +308,8 @@ def direction(v, eps=0.005):
     return "up" if v > eps else "down" if v < -eps else "flat"
 
 
-def trend_svg(points: list[dict], key="order_cr", avg_key="order_cr_avg7") -> dict:
-    """Line chart data: daily order conversion rate (series 1) and its trailing 7-day rate (reference)."""
+def trend_svg(points: list[dict], key="ps_cr", avg_key="ps_cr_avg7") -> dict:
+    """Line chart data: daily purchase-session conversion (series 1) and its trailing 7-day rate (reference)."""
     W, H, L, R, T, B = 640, 220, 56, 16, 16, 28
     if not points:
         return {"w": W, "h": H, "empty": True, "dots": []}

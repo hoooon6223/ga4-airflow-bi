@@ -106,12 +106,12 @@
     </div>
 
     <div class="card">
-      <h3>일별 주문 전환율 (최근 4주)</h3>
+      <h3>일별 구매 세션 전환율 (최근 4주)</h3>
       {% set t = v.trend %}
       {% if t.dots | length < 2 %}
-      <p class="note">운영 시작일이라 아직 추이가 없습니다. 오늘 주문 전환율 {{ t.dots[0].rev if t.dots else '–' }}.</p>
+      <p class="note">운영 시작일이라 아직 추이가 없습니다. 오늘 구매 세션 전환율 {{ t.dots[0].rev if t.dots else '–' }}.</p>
       {% else %}
-      <svg viewBox="0 0 {{ t.w }} {{ t.h }}" width="100%" role="img" aria-label="최근 4주 일별 주문 전환율과 7일 평균">
+      <svg viewBox="0 0 {{ t.w }} {{ t.h }}" width="100%" role="img" aria-label="최근 4주 일별 구매 세션 전환율과 7일 평균">
         {% for g in t.grid %}
           <line x1="{{ t.left }}" x2="{{ t.right }}" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--grid)" stroke-width="1"/>
           <text x="{{ t.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>
@@ -123,19 +123,19 @@
         <line id="xh" y1="16" y2="{{ t.bottom }}" stroke="var(--ink-3)" stroke-width="1" visibility="hidden"/>
         {% for d in t.dots %}
           <rect class="hit" x="{{ d.x - 10 }}" y="0" width="20" height="{{ t.bottom }}" fill="transparent"
-                data-x="{{ d.x }}" data-tip="{{ d.date }} · 주문 전환율 {{ d.rev }} · 7일 평균 {{ d.avg }}"/>
+                data-x="{{ d.x }}" data-tip="{{ d.date }} · 구매 세션 전환율 {{ d.rev }} · 7일 평균 {{ d.avg }}"/>
         {% endfor %}
       </svg>
       <div class="legend">
-        <span><i class="sw" style="background:var(--series-1)"></i>일별 주문 전환율</span>
+        <span><i class="sw" style="background:var(--series-1)"></i>일별 구매 세션 전환율</span>
         <span><i class="sw" style="background:var(--ref)"></i>직전 7일 평균 (점선)</span>
       </div>
       {% endif %}
     </div>
   </div>
 
-  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 주문 전환율 × 객단가</span></div>
-  <div class="grid tiles tiles4 eq">
+  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 구매 세션 전환율 × 세션당 주문 수 × 객단가</span></div>
+  <div class="grid tiles tiles5">
     {% for t in v.tiles %}{{ tilecard(t) }}{% endfor %}
   </div>
   <div class="card" style="margin-top:12px">
@@ -169,14 +169,14 @@
   <div class="section-title">구분별 퍼널 <span>· 단계 전환율, 괄호는 7일 평균 대비, 아래는 분자 / 분모</span></div>
   <div class="card">
     <table>
-      <tr><th>구분</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th><th>주문 전환율</th></tr>
+      <tr><th>구분</th><th>구매 세션 전환율</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th></tr>
       {% for s in v.segments %}
       <tr>
         <td>{{ s.label }}</td>
+        <td>{{ s.ps.rate|pct(2) }} <span class="{{ s.ps.dir }}">{% if s.ps.pp_fmt %}({{ s.ps.pp_fmt }}){% else %}(–){% endif %}</span><br><small class="cnt">{{ s.ps.num|num }} / {{ s.ps.den|num }}</small></td>
         {% for c in s.steps %}
         <td>{{ c.rate|pct }} <span class="{{ c.dir }}">{% if c.pp_fmt %}({{ c.pp_fmt }}){% else %}(–){% endif %}</span><br><small class="cnt">{{ c.num|num }} / {{ c.den|num }}</small></td>
         {% endfor %}
-        <td>{{ s.order_cr|pct(2) }} <span class="{{ s.cr_dir }}">{% if s.cr_avg7_pp is not none %}({{ '%+.2f' % (s.cr_avg7_pp|round(2) + 0.0) }}%p){% else %}(–){% endif %}</span><br><small class="cnt">{{ s.orders|num }} / {{ s.sessions|num }}</small></td>
       </tr>
       {% endfor %}
     </table>
@@ -185,7 +185,7 @@
   <div class="section-title">구분별 규모 <span>· 7일 평균 대비</span></div>
   <div class="card">
     <table>
-      <tr><th>구분</th><th>세션</th><th>주문</th><th>전환율</th><th>전환율 vs 7일</th><th>매출</th><th>매출 vs 7일</th><th>세션 vs 7일</th></tr>
+      <tr><th>구분</th><th>세션</th><th>주문</th><th>주문 전환율</th><th>주문 전환율 vs 7일</th><th>매출</th><th>매출 vs 7일</th><th>세션 vs 7일</th></tr>
       {% for s in v.segments %}
       <tr>
         <td>{{ s.label }}</td><td>{{ s.sessions|num }}</td><td>{{ s.orders|num }}</td>
@@ -206,14 +206,17 @@
       <h3>주간 (월~일, 끝난 주)</h3>
       {% if not v.weekly %}<p class="note">아직 끝난 주가 없습니다.</p>{% endif %}
       <table>
-        <tr><th>주</th><th>세션</th><th>주문</th><th>매출</th><th>전환율</th><th>객단가</th></tr>
+        <tr><th>주</th><th>세션</th><th>주문</th><th>매출</th><th>구매 세션 전환율</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th><th>객단가</th></tr>
         {% for w in v.weekly %}
         <tr><td>{{ w.week_start.month }}/{{ w.week_start.day }}~{{ w.week_end.month }}/{{ w.week_end.day }}</td>
             <td>{{ w.sessions|num }}</td><td>{{ w.orders|num }}</td><td>{{ w.revenue|money }}</td>
-            <td>{{ w.order_cr|pct(2) }}</td><td>{{ w.aov|money }}</td></tr>
+            {% for k, digits in [('ps_cr', 2), ('view_rate', 1), ('v2c', 1), ('c2p', 1)] %}
+            <td>{{ w[k]|pct(digits) }}{% if w[k ~ '_pp'] %} <span class="{{ w[k ~ '_dir'] }}">({{ w[k ~ '_pp'] }})</span>{% endif %}</td>
+            {% endfor %}
+            <td>{{ w.aov|money }}</td></tr>
         {% endfor %}
       </table>
-      <div class="note">주간 세션은 그 주의 서로 다른 세션 수 (일별 합계보다 약간 적음).</div>
+      <div class="note">괄호는 전주 대비. 주간 세션은 그 주의 서로 다른 세션 수 (일별 합계보다 약간 적음).</div>
     </div>
   </div>
 </section>
