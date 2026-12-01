@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Merch Shop 운영 · 2020-11-30</title>
+<title>Merch Shop 구매 전환 · 2020-11-30</title>
 <style>
 :root {
   color-scheme: light;
@@ -62,7 +62,12 @@ td.l { text-align: left; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: var(--ink); }
 .chip.good { background: var(--chip-good); } .chip.warning { background: var(--chip-warning); }
 .chip.critical { background: var(--chip-critical); } .chip.muted { background: var(--chip-muted); color: var(--ink-2); }
-.funnel .row { display: grid; grid-template-columns: 84px 1fr 120px; gap: 10px; align-items: center; margin: 8px 0; }
+.funnel .row { display: grid; grid-template-columns: 72px 1fr 104px 128px; gap: 10px; align-items: center; margin: 8px 0; }
+.funnel .cmp { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.funnel .cmp small { font-weight: 400; color: var(--ink-3); margin-left: 2px; }
+.tiles4 { grid-template-columns: 1.4fr repeat(3, 1fr); } .tiles4.eq { grid-template-columns: repeat(4, 1fr); }
+.tile .label .sub { font-size: 11px; color: var(--ink-3); margin-left: 4px; }
+td .cnt { color: var(--ink-3); font-size: 11px; }
 .funnel .bar { height: 22px; display: flex; gap: 2px; }
 .funnel .seg { height: 100%; border-radius: 0 4px 4px 0; background: var(--series-1); min-width: 2px; }
 .funnel .seg.direct { background: var(--series-2); }
@@ -99,14 +104,14 @@ svg text { fill: var(--ink-3); font-size: 11px; }
 .tile .ref b { font-weight: 600; }
 .tile .spark { display: block; width: 100%; height: 30px; margin-top: 8px; }
 .tile .spark path { fill: none; stroke: var(--series-1); stroke-width: 2; }
-@media (max-width: 900px) { .tiles { grid-template-columns: 1fr 1fr; } .tile.hero { grid-column: 1 / -1; } .two { grid-template-columns: 1fr; } }
-@media (max-width: 520px) { main { padding: 12px 16px; } .funnel .row { grid-template-columns: 70px 1fr 90px; } }
+@media (max-width: 900px) { .tiles, .tiles4, .tiles4.eq { grid-template-columns: 1fr 1fr; } .tile.hero { grid-column: 1 / -1; } .two { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { main { padding: 12px 16px; } .funnel .row { grid-template-columns: 64px 1fr 92px; } .funnel .cmp { grid-column: 2 / -1; text-align: right; } }
 </style>
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 <div class="top">
-  <h1>Merch Shop 운영 대시보드</h1>
+  <h1>Merch Shop 구매 전환 대시보드</h1>
   <span class="date">2020-11-30 (월)</span>
   <a class="status" href="#quality" data-tab="quality" title="데이터 품질 보기">
     <span class="chip good">✓ 데이터 정상</span>
@@ -115,7 +120,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
 </div>
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="overview">개요</button>
-  <button role="tab" data-tab="detail">퍼널 · 구분</button>
+  <button role="tab" data-tab="detail">구분 · 주간</button>
   <button role="tab" data-tab="quality">데이터 품질</button>
 </nav>
 <main>
@@ -125,12 +130,15 @@ svg text { fill: var(--ink-3); font-size: 11px; }
 
   
 
-  <div class="section-title">어제 매출은 평소 범위 안인가 <span>· 화살표 = 최근 7일 평균 대비</span></div>
-  <div class="grid tiles">
+  
+
+  <div class="section-title">어제 구매 전환은 평소 범위 안인가 <span>· 화살표 = 최근 7일 평균 대비 · 비율 아래 숫자 = 분자 / 분모 건수</span></div>
+  <div class="grid tiles tiles4">
     
     <div class="card tile hero">
-      <div class="label">매출</div>
-      <div class="value">$11,956</div>
+      <div class="label">주문 전환율 <span class="sub">주문 ÷ 세션</span></div>
+      <div class="value">2.92%</div>
+      <div class="ref">134 / 4,593</div>
       
         <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
       
@@ -139,11 +147,139 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       </div>
       
     </div>
+  
+    <div class="card tile">
+      <div class="label">상품 조회율 <span class="sub">상품 조회 ÷ 세션</span></div>
+      <div class="value">26.0%</div>
+      <div class="ref">1,194 / 4,593</div>
+      
+        <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
+      
+      <div class="ref">
+        지난주 월 비교 불가
+      </div>
+      
+    </div>
+  
+    <div class="card tile">
+      <div class="label">조회 → 결제 <span class="sub">결제 시작 ÷ 상품 조회</span></div>
+      <div class="value">20.4%</div>
+      <div class="ref">243 / 1,194</div>
+      
+        <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
+      
+      <div class="ref">
+        지난주 월 비교 불가
+      </div>
+      
+    </div>
+  
+    <div class="card tile">
+      <div class="label">결제 → 구매 <span class="sub">구매 세션 ÷ 결제 시작</span></div>
+      <div class="value">50.2%</div>
+      <div class="ref">122 / 243</div>
+      
+        <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
+      
+      <div class="ref">
+        지난주 월 비교 불가
+      </div>
+      
+    </div>
+  
+  </div>
+  
+
+  <div class="section-title">어디서 끊겼나 <span>· 세션이 각 단계에 도달했는지 · 비율은 앞 단계 대비</span></div>
+  <div class="grid two">
+    <div class="card funnel">
+      <h3>퍼널 (오늘 vs 7일 평균)</h3>
+      
+      
+      <div class="row">
+        <span>세션</span>
+        <div class="bar">
+          
+            <div class="seg" style="width:100.00%"></div>
+          
+        </div>
+        <span class="n">4,593</span>
+        <span class="cmp na"></span>
+      </div>
+      
+      <div class="row">
+        <span>상품 조회</span>
+        <div class="bar">
+          
+            <div class="seg" style="width:26.00%"></div>
+          
+        </div>
+        <span class="n">1,194 (26.0%)</span>
+        <span class="cmp na">비교 불가</span>
+      </div>
+      
+      <div class="row">
+        <span>결제 시작</span>
+        <div class="bar">
+          
+            <div class="seg first" style="width:4.51%" title="장바구니 담고 결제 207"></div>
+            <div class="seg direct" style="width:0.78%" title="바로 결제 36"></div>
+          
+        </div>
+        <span class="n">243 (20.4%)</span>
+        <span class="cmp na">비교 불가</span>
+      </div>
+      
+      <div class="row">
+        <span>구매 세션</span>
+        <div class="bar">
+          
+            <div class="seg" style="width:2.66%"></div>
+          
+        </div>
+        <span class="n">122 (50.2%)</span>
+        <span class="cmp na">비교 불가</span>
+      </div>
+      
+      <div class="legend">
+        <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+        <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 14.8%</span>
+        <span>장바구니 담기율 36.1%</span>
+      </div>
+      <div class="note">구매 세션 122 &lt; 주문 134: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
+      <div class="note"><a href="#detail" data-tab="detail">기기·신규/재방문별 퍼널 보기 →</a></div>
+    </div>
+
+    <div class="card">
+      <h3>일별 주문 전환율 (최근 4주)</h3>
+      
+      
+      <p class="note">운영 시작일이라 아직 추이가 없습니다. 오늘 주문 전환율 2.92%.</p>
+      
+    </div>
+  </div>
+
+  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 주문 전환율 × 객단가</span></div>
+  <div class="grid tiles tiles4 eq">
     
+    <div class="card tile">
+      <div class="label">매출</div>
+      <div class="value">$11,956</div>
+      
+      
+        <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
+      
+      <div class="ref">
+        지난주 월 비교 불가
+      </div>
+      
+    </div>
+  
     <div class="card tile">
       <div class="label">주문</div>
       <div class="value">134</div>
       
+      
         <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
       
       <div class="ref">
@@ -151,22 +287,11 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       </div>
       
     </div>
-    
+  
     <div class="card tile">
       <div class="label">세션</div>
       <div class="value">4,593</div>
       
-        <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
-      
-      <div class="ref">
-        지난주 월 비교 불가
-      </div>
-      
-    </div>
-    
-    <div class="card tile">
-      <div class="label">주문 전환율</div>
-      <div class="value">2.92%</div>
       
         <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
       
@@ -175,11 +300,12 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       </div>
       
     </div>
-    
+  
     <div class="card tile">
       <div class="label">객단가</div>
       <div class="value">$89</div>
       
+      
         <div class="head na">비교 불가<small>7일 평균 기준 부족</small></div>
       
       <div class="ref">
@@ -187,27 +313,13 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       </div>
       
     </div>
-    
-  </div>
   
-
-  <div class="section-title">어디서 변했나 <span>· 매출 = 세션 × 주문 전환율 × 객단가</span></div>
-  <div class="grid two">
-    <div class="card">
-      <h3>매출 분해 (7일 평균 대비)</h3>
-      
-        <p class="note">7일 평균 비교 불가 (기준이 되는 유효한 날이 5일 미만)</p>
-      
-      <div class="note"><a href="#detail" data-tab="detail">기기·신규/재방문별로 보기 →</a></div>
-    </div>
-
-    <div class="card">
-      <h3>일별 매출 (최근 4주)</h3>
-      
-      
-      <p class="note">운영 시작일이라 아직 추이가 없습니다. 오늘 매출 $11,956.</p>
-      
-    </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h3>매출 분해 (7일 평균 대비)</h3>
+    
+      <p class="note">7일 평균 비교 불가 (기준이 되는 유효한 날이 5일 미만)</p>
+    
   </div>
 
 </section>
@@ -215,7 +327,63 @@ svg text { fill: var(--ink-3); font-size: 11px; }
 
 
 <section class="tabpage" id="detail" role="tabpanel">
-  <div class="section-title">구분별 <span>· 7일 평균 대비</span></div>
+  <div class="section-title">구분별 퍼널 <span>· 단계 전환율, 괄호는 7일 평균 대비, 아래는 분자 / 분모</span></div>
+  <div class="card">
+    <table>
+      <tr><th>구분</th><th>세션 → 상품 조회</th><th>조회 → 결제 시작</th><th>결제 시작 → 구매</th><th>주문 전환율</th></tr>
+      
+      <tr>
+        <td>데스크톱</td>
+        
+        <td>26.2% <span class="na">(–)</span><br><small class="cnt">708 / 2,699</small></td>
+        
+        <td>19.9% <span class="na">(–)</span><br><small class="cnt">141 / 708</small></td>
+        
+        <td>47.5% <span class="na">(–)</span><br><small class="cnt">67 / 141</small></td>
+        
+        <td>2.67% <span class="na">(–)</span><br><small class="cnt">72 / 2,699</small></td>
+      </tr>
+      
+      <tr>
+        <td>모바일</td>
+        
+        <td>25.7% <span class="na">(–)</span><br><small class="cnt">486 / 1,894</small></td>
+        
+        <td>21.0% <span class="na">(–)</span><br><small class="cnt">102 / 486</small></td>
+        
+        <td>53.9% <span class="na">(–)</span><br><small class="cnt">55 / 102</small></td>
+        
+        <td>3.27% <span class="na">(–)</span><br><small class="cnt">62 / 1,894</small></td>
+      </tr>
+      
+      <tr>
+        <td>신규</td>
+        
+        <td>25.4% <span class="na">(–)</span><br><small class="cnt">790 / 3,115</small></td>
+        
+        <td>17.7% <span class="na">(–)</span><br><small class="cnt">140 / 790</small></td>
+        
+        <td>40.7% <span class="na">(–)</span><br><small class="cnt">57 / 140</small></td>
+        
+        <td>1.89% <span class="na">(–)</span><br><small class="cnt">59 / 3,115</small></td>
+      </tr>
+      
+      <tr>
+        <td>재방문</td>
+        
+        <td>27.3% <span class="na">(–)</span><br><small class="cnt">404 / 1,478</small></td>
+        
+        <td>25.5% <span class="na">(–)</span><br><small class="cnt">103 / 404</small></td>
+        
+        <td>63.1% <span class="na">(–)</span><br><small class="cnt">65 / 103</small></td>
+        
+        <td>5.07% <span class="na">(–)</span><br><small class="cnt">75 / 1,478</small></td>
+      </tr>
+      
+    </table>
+  </div>
+
+  <div class="section-title">구분별 규모 <span>· 7일 평균 대비</span></div>
   <div class="card">
     <table>
       <tr><th>구분</th><th>세션</th><th>주문</th><th>전환율</th><th>전환율 vs 7일</th><th>매출</th><th>매출 vs 7일</th><th>세션 vs 7일</th></tr>
@@ -261,60 +429,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       신규가 몰리면 사이트에 문제가 없어도 전체 전환율이 내려갑니다 — 신규·재방문 각각의 전환율을 같이 보세요.</div>
   </div>
 
-  <div class="grid two" style="margin-top:12px">
-    <div class="card funnel">
-      <h3>퍼널 <span class="note">(세션이 각 단계에 도달했는지 · 괄호는 앞 단계 대비)</span></h3>
-      
-      
-      <div class="row">
-        <span>세션</span>
-        <div class="bar">
-          
-            <div class="seg" style="width:100.00%"></div>
-          
-        </div>
-        <span class="n">4,593</span>
-      </div>
-      
-      <div class="row">
-        <span>상품 조회</span>
-        <div class="bar">
-          
-            <div class="seg" style="width:26.00%"></div>
-          
-        </div>
-        <span class="n">1,194 (26.0%)</span>
-      </div>
-      
-      <div class="row">
-        <span>결제 시작</span>
-        <div class="bar">
-          
-            <div class="seg first" style="width:4.51%" title="장바구니 담고 결제 207"></div>
-            <div class="seg direct" style="width:0.78%" title="바로 결제 36"></div>
-          
-        </div>
-        <span class="n">243 (20.4%)</span>
-      </div>
-      
-      <div class="row">
-        <span>구매 세션</span>
-        <div class="bar">
-          
-            <div class="seg" style="width:2.66%"></div>
-          
-        </div>
-        <span class="n">122 (50.2%)</span>
-      </div>
-      
-      <div class="legend">
-        <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
-        <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 14.8%</span>
-        <span>장바구니 담기율 36.1%</span>
-      </div>
-      <div class="note">구매 세션 122 &lt; 주문 134: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
-    </div>
-
+  <div class="grid" style="margin-top:12px">
     <div class="card">
       <h3>주간 (월~일, 끝난 주)</h3>
       <p class="note">아직 끝난 주가 없습니다.</p>
