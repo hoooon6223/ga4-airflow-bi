@@ -29,7 +29,7 @@ flowchart LR
 
 오른쪽 두 칸은 Airflow 밖(GitHub)에서 일어나는 일이다. 사이트 배포는 GitHub가 `gh-pages` push를 보고 자동으로 하고, 이슈는 `gate_result`가 GitHub API로 직접 연다.
 
-같은 내용을 글로 쓰면 (DAG 파일 마지막 세 줄, [L197–199](../airflow/dags/ga4_ops_daily.py#L197)):
+같은 내용을 글로 쓰면 (DAG 파일 마지막 세 줄, [L199–201](../airflow/dags/ga4_ops_daily.py#L199)):
 
 ```python
 resolved >> check_raw >> dbt_run >> dbt_test >> render_ok          # 정상 경로
@@ -89,9 +89,9 @@ BigQuery 공개 데이터 events_20201217         (raw, 읽기 전용)
 
 ---
 
-## 1. Airflow DAG — [airflow/dags/ga4_ops_daily.py](../airflow/dags/ga4_ops_daily.py)
+## 1. Airflow DAG — [airflow/dags/ga4_ops_daily.py](../airflow/dags/ga4_ops_daily.py) (DAG id `ga4_conversion_daily`)
 
-### 1-1. 상수와 날짜 대응 ([L28–36](../airflow/dags/ga4_ops_daily.py#L28))
+### 1-1. 상수와 날짜 대응 ([L28–38](../airflow/dags/ga4_ops_daily.py#L28))
 
 ```python
 OP_START, OP_END = date(2020, 11, 30), date(2021, 1, 24)   # 운영 기간
@@ -103,7 +103,7 @@ GO_LIVE = os.environ.get("GA4_GO_LIVE_DATE") or None       # airflow/.env 에서
 - `DBT`, `PY`: 컨테이너 안에서 dbt와 렌더러를 부르는 명령 앞부분. 둘 다 `/opt/dbt-venv`(Airflow와 분리된 가상환경)의 실행 파일을 쓴다.
 - `X = "ti.xcom_pull(task_ids='resolve_date')"`: 뒤에서 `{{ ... }}` 템플릿 안에 계속 넣을 문자열이라 이름을 붙여 둔 것. "resolve_date가 반환한 딕셔너리를 꺼내라"는 뜻.
 
-### 1-2. 스케줄을 환경 변수로 결정 ([L66–70](../airflow/dags/ga4_ops_daily.py#L66))
+### 1-2. 스케줄을 환경 변수로 결정 ([L68–72](../airflow/dags/ga4_ops_daily.py#L68))
 
 ```python
 if GO_LIVE:
@@ -118,7 +118,7 @@ else:
 - **이 파일의 가장 중요한 아이디어**: 시작일을 42일 앞으로 당겨 두면, DAG를 켜는 순간 Airflow가 "밀린 42번"을 자동으로 만든다(catchup). 이게 백필이다. 그 뒤로는 매일 한 번씩 돈다(라이브).
 - `.env`만 바꾸고 `docker compose up -d`를 하면 스케줄이 바뀐다. 코드를 고칠 필요가 없다.
 
-### 1-3. `@dag` 설정 ([L73–88](../airflow/dags/ga4_ops_daily.py#L73))
+### 1-3. `@dag` 설정 ([L75–90](../airflow/dags/ga4_ops_daily.py#L75))
 
 | 설정 | 값 | 이유 |
 |---|---|---|
@@ -129,7 +129,7 @@ else:
 | `on_failure_callback=alert` | 작업 하나가 실패할 때마다 로그 한 줄 | 실제 알림(GitHub 이슈)은 실행당 한 번만 보내려고 `gate_result`에서 보낸다 (1-9) |
 | `params` | `data_date`, `target` | 수동 실행 때 `{"data_date": "2020-12-17", "target": "test"}` 처럼 넘김 |
 
-### 1-4. `resolve_date` — Python 작업 ([L91–109](../airflow/dags/ga4_ops_daily.py#L91))
+### 1-4. `resolve_date` — Python 작업 ([L93–111](../airflow/dags/ga4_ops_daily.py#L93))
 
 ```python
 run_day = context["logical_date"].in_timezone(KST).date()
@@ -140,7 +140,7 @@ d = LIVE_DATA_START + (run_day - date.fromisoformat(GO_LIVE))
 - `target == "prod"`인데 운영 기간 밖 날짜면 일부러 실패시킨다(`AirflowFailException`). 실수로 결함 구간을 운영 마트에 넣지 않게 하는 안전장치.
 - 반환한 딕셔너리(`data_date`, `suffix`, `dataset`, `site` …)는 **XCom**에 저장되고, 뒤 작업들이 `{{ ti.xcom_pull(...)['data_date'] }}`로 꺼내 쓴다.
 
-### 1-5. `check_raw` — Sensor ([L111–129](../airflow/dags/ga4_ops_daily.py#L111))
+### 1-5. `check_raw` — Sensor ([L113–131](../airflow/dags/ga4_ops_daily.py#L113))
 
 ```python
 BigQueryTableExistenceSensor(
@@ -153,7 +153,7 @@ BigQueryTableExistenceSensor(
 - `mode="reschedule"`: 확인과 확인 사이에 작업 슬롯을 반납하고 쉰다. Airflow 화면에서 `up_for_reschedule`(다시 확인 예정) 상태로 보인다. `poke` 모드는 기다리는 내내 슬롯을 붙잡는다.
 - 연결 정보는 `google_cloud_default` → docker-compose의 `AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT` 환경 변수에서 온다.
 
-### 1-6. `dbt_run`, `dbt_test` ([L131–133](../airflow/dags/ga4_ops_daily.py#L131))
+### 1-6. `dbt_run`, `dbt_test` ([L133–135](../airflow/dags/ga4_ops_daily.py#L133))
 
 ```bash
 cd /opt/project/dbt && dbt seed ... && dbt run --profiles-dir . --vars '{run_date: "2020-12-17"}' --target prod
@@ -164,13 +164,13 @@ cd /opt/project/dbt && dbt test --profiles-dir . --vars '{run_date: "2020-12-17"
 - `--target test`면 마트가 `ga4_mart_test`에 써진다 (profiles.yml).
 - **왜 `dbt build`가 아니라 둘로 나눴나**: `build`는 테스트 실패 시 하위 모델을 건너뛴다 → 차단일의 `kpi_daily`가 비어 버림. 나누면 모델은 항상 만들어지고, 게이트는 `dbt test`의 종료 코드(실패 = 1)로 판정된다. BashOperator는 종료 코드가 0이 아니면 작업을 실패로 표시한다.
 
-### 1-7. `render_ok`, `render_blocked` ([L135–141](../airflow/dags/ga4_ops_daily.py#L135))
+### 1-7. `render_ok`, `render_blocked` ([L137–143](../airflow/dags/ga4_ops_daily.py#L137))
 
 - 둘 다 같은 `dashboard/render.py`를 부른다. `render_blocked`만 `--blocked-reason`을 붙여 "검수 실패" 페이지를 강제한다.
 - `trigger_rule="one_failed"`: 위쪽(upstream) 작업 중 **하나라도 실패하면** 실행된다. 모두 성공하면 `skipped`.
 - 테스트(`target=test`) 실행은 `site`가 `airflow/logs/site_test`라 실제 사이트에 섞이지 않는다.
 
-### 1-8. `publish` — 셸 스크립트 ([L143–169](../airflow/dags/ga4_ops_daily.py#L143))
+### 1-8. `publish` — 셸 스크립트 ([L145–171](../airflow/dags/ga4_ops_daily.py#L145))
 
 ```bash
 [ target != prod ] && exit 0                      # 테스트는 게시 안 함
@@ -186,25 +186,24 @@ echo "published"                                  # 이 마지막 줄이 XCom �
 - 토큰을 URL(`https://토큰@github.com`)에 넣지 않고 **HTTP 헤더**로만 보낸다 → git이 에러를 낼 때 URL을 출력해도 토큰이 로그에 안 남는다.
 - **항상 push** 하는 이유: 예전에 커밋만 되고 push가 실패한 적이 있었다. "커밋할 게 없으면 끝"으로 짜면 그 커밋이 영영 안 올라간다.
 
-### 1-9. `gate_result` — 최종 판정과 실패 알림 ([L171–195](../airflow/dags/ga4_ops_daily.py#L171))
+### 1-9. `gate_result` — 최종 판정과 실패 알림 ([L173–197](../airflow/dags/ga4_ops_daily.py#L173))
 
 ```python
 if ti.xcom_pull(task_ids="render_blocked"):    verdict = "차단"        # 차단된 날
 elif ti.xcom_pull(task_ids="publish") is None: verdict = "게시 실패"   # 게시 실패
 else: return                                                           # 정상 → 초록
 states = ti.get_task_states(dag_id=..., run_ids=[run_id])             # 어느 작업이 실패했나
-open_issue(f"[ga4_ops_daily] 데이터 {data_date} {verdict}", 본문)      # GitHub 이슈 1건
+open_issue(f"[{DAG_ID}] 데이터 {data_date} {verdict}", 본문)        # GitHub 이슈 1건
 raise AirflowFailException(msg)                                        # 실행 빨간색
 ```
 
 - DAG 실행의 색(성공/실패)은 **마지막(리프) 작업**의 결과로 정해진다. 그래서 맨 끝에 판정 작업을 둔다.
 - XCom 트릭: BashOperator는 마지막 출력 줄을 XCom에 저장한다. `render_blocked`가 실행됐으면 값이 있고(= 차단), `publish`가 끝까지 갔으면 `"published"`가 있다. 실패했거나 건너뛰었으면 `None`.
 - `trigger_rule="all_done"`: 위가 성공이든 실패든 **끝나기만 하면** 실행.
-- **실패 알림** ([`open_issue()` L50–64](../airflow/dags/ga4_ops_daily.py#L50)): 빨간 실행마다 GitHub 이슈를 하나 연다. 본문에는 판정, 데이터 날짜, 실행 ID, 실패한 작업, Airflow 로그 링크가 들어간다. `target=test` 실행은 제목 앞에 `[test]`가 붙는다.
+- **실패 알림** ([`open_issue()` L52–66](../airflow/dags/ga4_ops_daily.py#L52)): 빨간 실행마다 GitHub 이슈를 하나 연다. 본문에는 판정, 데이터 날짜, 실행 ID, 실패한 작업, Airflow 로그 링크가 들어간다. `target=test` 실행은 제목 앞에 `[test]`가 붙는다.
   - 왜 작업마다가 아니라 여기서 보내나: `gate_result`는 항상 실행되는 마지막 작업이라 실행당 **딱 한 번**, 차단인지 게시 실패인지 **판정과 함께** 보낼 수 있다. 작업마다 콜백으로 보내면 하루에 여러 통이 오고 원인도 섞인다.
   - 이슈를 못 만들어도(네트워크, 권한) 로그에만 남기고 판정은 그대로 빨간색이다. 알림 실패가 판정을 가리면 안 된다.
   - 토큰에 Issues 쓰기 권한이 필요하다 (`publish`가 쓰는 같은 `GITHUB_TOKEN`).
-  - 계기: 처음엔 로그만 남겼는데, 11/28~11/30에 GitHub 토큰 문제로 push가 막혀 사이트가 사흘 멈춘 것을 로그를 열어 보기 전까지 몰랐다.
 
 ---
 
@@ -341,17 +340,17 @@ mf query --metrics revenue --group-by metric_time__week,session_day__device_grou
 | `semantic_models: sessions` | 바탕 테이블 `f_sessions`. 1행 = 세션 × 날짜 |
 | `entities` | 행을 구분하는 키 (`session_day_key`) |
 | `dimensions` | 쪼갤 수 있는 기준: `session_date`(시간), `device_group`, `visitor_type` |
-| `measures` | 더할 수 있는 값: `sessions`(행 수), `orders`, `revenue`(합) |
-| `metrics` | 사람이 부르는 지표. K01~K03은 measure 그대로, K04 전환율·K05 객단가는 `ratio`(합계 ÷ 합계) |
+| `measures` | 더할 수 있는 값: `sessions`(행 수), `orders`, `revenue`(합), `view_sessions`·`checkout_sessions`·`purchase_sessions`(도달한 세션 수) |
+| `metrics` | 사람이 부르는 지표. 건수(K01~K03, F01~F03)는 measure 그대로(`simple`), 비율(K04~K07, F10~F12)은 `ratio`(합계 ÷ 합계). `ratio`의 분자·분모는 measure가 아니라 metric을 가리켜야 해서 건수도 metric으로 등록한다 |
 
 - 사람이 SQL을 각자 짜면 같은 "매출"도 사람마다 다르게 나올 수 있다(중복 처리, 세금 포함 여부). 여기서는 **지표 이름만 말하고 계산은 YAML 한 곳**에서 정해진다.
 - 정의해 둔 지표와 기준만 물을 수 있다. 바탕 테이블(`f_sessions`)이 틀리면 YAML이 맞아도 숫자가 틀린다.
 - `mf --explain`을 붙이면 실행 대신 생성된 SQL을 보여 준다. 전환율이 "일별 비율의 평균"이 아니라 "합계 ÷ 합계"로 계산되는 걸 직접 확인할 수 있다.
 - [metricflow_time_spine.sql](../dbt/models/mart/metricflow_time_spine.sql): MetricFlow가 날짜 축으로 쓰는 날짜 표(view). 매일 `dbt run`에 같이 만들어지지만 비용은 거의 없다.
-- **매일 게시되는 숫자는 여전히 `kpi_daily`**가 만든다. 비교 기준(결함 구간 제외, 유효일 5일 규칙)과 품질 게이트가 `kpi_daily`에 묶여 있고, 라이브 운영 중이라 바꾸지 않았다.
+- **매일 게시되는 숫자는 `kpi_daily`**가 만든다. 비교 기준(제외 날짜, 유효일 5일 규칙)과 품질 게이트가 `kpi_daily`에 묶여 있어서다. 시멘틱 레이어는 같은 정의로 같은 숫자가 나오는지 검증하고, 새 질문을 SQL 없이 묻는 데 쓴다.
 
 **검증** — [verify_semantic_layer.py](../dbt/verify_semantic_layer.py):
-1. 날짜 × 구분(전체·기기·신규/재방문) × K01~K05를 `kpi_daily`와 대조 (건수는 정확히, 금액·비율은 반올림 오차만)
+1. 날짜 × 구분(전체·기기·신규/재방문) × 지표 10개(K01~K07, F10~F12)를 `kpi_daily`와 대조 (건수는 정확히, 금액·비율은 반올림 오차만). 56일 기준 값 2,800개
 2. 기간 합계를 `f_orders`를 직접 합한 값과 대조 (`f_sessions`를 거치지 않는 독립 경로)
 3. README의 기준 숫자와 대조 (데이터가 그 구간을 다 덮을 때만)
 
@@ -365,12 +364,15 @@ mf query --metrics revenue --group-by metric_time__week,session_day__device_grou
 | 함수 | 줄 | 하는 일 |
 |---|---|---|
 | `rows()` | [L31](../dashboard/render.py#L31) | BigQuery 쿼리 실행. 날짜는 **쿼리 파라미터**(`@d`)로 넘김 (문자열을 SQL에 이어 붙이지 않음) |
-| `load()` | [L37](../dashboard/render.py#L37) | 마트 4개 조회: 그날 KPI, 최근 28일 추세, 끝난 주, 품질 판정. 주간은 `week_end < @d`로 **페이지 날짜 이후 데이터 차단** |
-| `build_view()` | [L99](../dashboard/render.py#L99) | 화면에 넣을 값 계산. 품질 판정 → 전체 상태(ok/warn/block) 결정. block이면 KPI는 만들지 않고 끝 |
-| 매출 분해 | [L143–157](../dashboard/render.py#L143) | `ln(매출 변화) = ln(세션) + ln(전환율) + ln(객단가)` → 곱셈 구조를 덧셈으로 바꿔 "어느 항이 얼마나"를 정확히 나눔 |
-| `tile()`, `spark()` | [L189](../dashboard/render.py#L189), [L207](../dashboard/render.py#L207) | KPI 카드 값(▲▼, 기준값)과 14일 미니 추세선 좌표 |
-| `trend_svg()` | [L230](../dashboard/render.py#L230) | 일별 매출 선 차트를 SVG 좌표로 직접 계산 (차트 라이브러리 없음) |
-| `main()` | [L277](../dashboard/render.py#L277) | 인자 파싱 → 조회 → `site/days/<날짜>.html` 쓰기 → 목록 `index.html` 다시 만들기 |
+| `load()` | [L37](../dashboard/render.py#L37) | 마트 4개 조회: 그날 KPI, 최근 28일 추세, 끝난 주(전주 대비용으로 한 주 더), 품질 판정. 주간은 `week_end < @d`로 **페이지 날짜 이후 데이터 차단** |
+| `derive()` | [L68](../dashboard/render.py#L68) | 구매 세션 전환율(K06)과 세션당 주문 수(K07), 그 기준값 계산. 저장된 비율이 분자 합 ÷ 분모 합이라 K06 기준값 = F10 × F11 × F12 기준값이 정확히 성립 |
+| `weekly_rows()` | [L79](../dashboard/render.py#L79) | 주간 표의 단계 전환율과 전주 대비 %p |
+| `build_view()` | [L142](../dashboard/render.py#L142) | 화면에 넣을 값 계산. 품질 판정 → 전체 상태(ok/warn/block) 결정. block이면 KPI는 만들지 않고 끝 |
+| 매출 분해 | [L197–214](../dashboard/render.py#L197) | `ln(매출 변화) = ln(세션) + ln(구매 세션 전환율) + ln(세션당 주문 수) + ln(객단가)` → 곱셈 구조를 덧셈으로 바꿔 "어느 항이 얼마나"를 정확히 나눔 |
+| `step_cmp()`, `ps_cmp()` | [L256](../dashboard/render.py#L256), [L264](../dashboard/render.py#L264) | 퍼널 단계·구매 세션 전환율의 오늘 값, 7일 평균, %p 차이, 분자/분모 건수. "떨어졌다"는 판정은 하지 않음 |
+| `tile()`, `spark()` | [L270](../dashboard/render.py#L270), [L288](../dashboard/render.py#L288) | KPI 카드 값(▲▼, 기준값, 건수)과 14일 미니 추세선 좌표 |
+| `trend_svg()` | [L311](../dashboard/render.py#L311) | 일별 구매 세션 전환율 선 차트를 SVG 좌표로 직접 계산 (차트 라이브러리 없음) |
+| `main()` | [L358](../dashboard/render.py#L358) | 인자 파싱 → 조회 → `site/days/<날짜>.html` 쓰기 → 목록 `index.html` 다시 만들기 |
 
 템플릿 [dashboard.html.j2](../dashboard/templates/dashboard.html.j2):
 - Jinja로 숫자를 HTML에 박아 넣는다 → 브라우저는 BigQuery에 접속하지 않는다(정적 페이지).

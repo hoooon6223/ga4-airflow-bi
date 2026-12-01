@@ -1,4 +1,4 @@
-# GA4 운영 대시보드
+# GA4 구매 전환 대시보드 (제품팀)
 
 GA4 공개 데이터 → BigQuery·dbt·Airflow(로컬 Docker) → 품질 게이트 통과한 날만 정적 HTML을 GitHub Pages에 매일 07:00 게시.
 
