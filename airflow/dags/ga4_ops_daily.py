@@ -13,8 +13,10 @@ for incident replays such as 2021-01-26, which write to ga4_mart_test and never 
 dbt runs as `dbt run` then `dbt test` (not `dbt build`): a failing gate must not stop kpi_daily from
 being written - the day is recorded and flagged as blocked instead (docs/01_design.md section 8).
 """
+import json
 import logging
 import os
+import urllib.request
 from datetime import date, timedelta
 
 import pendulum
@@ -40,6 +42,25 @@ def alert(context):
     """Failure alert. Logged by default; extend here to send Slack/e-mail."""
     ti = context["ti"]
     log.error("ALERT ga4_ops_daily: task %s failed for run %s", ti.task_id, context["run_id"])
+
+
+GITHUB_REPO = "hoooon6223/ga4-airflow-bi"
+
+
+def open_issue(title: str, body: str) -> None:
+    """One GitHub issue per red run, so a failure reaches the GitHub app instead of sitting in a log.
+    Needs Issues: write on GITHUB_TOKEN. A failed send is logged but never hides the run's verdict."""
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GITHUB_REPO}/issues",
+            data=json.dumps({"title": title, "body": body}).encode(),
+            headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+                     "Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as r:
+            log.info("alert issue opened: %s", json.load(r)["html_url"])
+    except Exception:
+        log.exception("ALERT could not open a GitHub issue: %s", title)
 
 
 if GO_LIVE:
@@ -153,9 +174,25 @@ echo "published"
         Red when the day was blocked - even though the blocked page was published - or when publishing failed."""
         ti = context["ti"]
         if ti.xcom_pull(task_ids="render_blocked"):
-            raise AirflowFailException("Quality gate blocked this day - blocked page published instead of KPIs.")
-        if ti.xcom_pull(task_ids="publish") is None:   # publish echoes a status line only when it finishes
-            raise AirflowFailException("Publishing to GitHub Pages failed - see the publish task log.")
+            verdict, msg = "차단", "Quality gate blocked this day - blocked page published instead of KPIs."
+        elif ti.xcom_pull(task_ids="publish") is None:   # publish echoes a status line only when it finishes
+            verdict, msg = "게시 실패", "Publishing to GitHub Pages failed - see the publish task log."
+        else:
+            return
+        r = ti.xcom_pull(task_ids="resolve_date") or {}
+        run_id = context["run_id"]
+        states = ti.get_task_states(dag_id=ti.dag_id, run_ids=[run_id]).get(run_id, {})
+        failed = [f"`{t}` ({s})" for t, s in states.items() if s in ("failed", "upstream_failed")]
+        test = "[test] " if r.get("target") == "test" else ""
+        open_issue(
+            f"{test}[ga4_ops_daily] 데이터 {r.get('data_date', '?')} {verdict}",
+            f"- 판정: **{verdict}**\n"
+            f"- 데이터 날짜: {r.get('data_date', '?')} (target={r.get('target', '?')})\n"
+            f"- 실행: `{run_id}`\n"
+            f"- 실패한 작업: {', '.join(failed) or '없음'}\n"
+            f"- 로그: http://localhost:8080/dags/{ti.dag_id}/runs/{run_id}\n",
+        )
+        raise AirflowFailException(msg)
 
     resolved >> check_raw >> dbt_run >> dbt_test >> render_ok
     [check_raw, dbt_run, dbt_test] >> render_blocked
