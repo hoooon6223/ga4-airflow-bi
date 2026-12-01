@@ -1,0 +1,75 @@
+# 시멘틱 레이어 (MetricFlow). 지표 정의는 docs/02_metric_definitions.md K01~K05를 따른다.
+# 매일 게시되는 숫자는 kpi_daily가 만든다. 여기 정의는 분석용 조회(mf query)와 대조 검증용이다.
+version: 2
+
+models:
+  - name: metricflow_time_spine
+    description: MetricFlow 날짜 축. 1행 = 하루 (2020-11-01 ~ 2021-01-31).
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+
+semantic_models:
+  - name: sessions
+    description: f_sessions 기반. 1행 = 세션 × 날짜 (K03의 세는 단위).
+    model: ref('f_sessions')
+    defaults:
+      agg_time_dimension: session_date
+    entities:
+      - name: session_day
+        type: primary
+        expr: session_day_key
+    dimensions:
+      - name: session_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: device_group
+        type: categorical
+      - name: visitor_type
+        type: categorical
+        expr: "case when is_new_session then 'new' else 'returning' end"
+    measures:
+      - name: sessions
+        agg: count
+        expr: session_day_key
+      - name: orders
+        agg: sum
+      - name: revenue
+        agg: sum
+
+metrics:
+  - name: revenue
+    label: 매출 (K01)
+    description: 주문별 purchase_revenue 합. USD, 환불 미반영.
+    type: simple
+    type_params:
+      measure: revenue
+  - name: orders
+    label: 주문 수 (K02)
+    description: 주문 건수. 거래번호 1개 = 1건, 빈 구매 제외.
+    type: simple
+    type_params:
+      measure: orders
+  - name: sessions
+    label: 세션 수 (K03)
+    description: 세션 키 × 날짜의 개수.
+    type: simple
+    type_params:
+      measure: sessions
+  - name: order_conversion_rate
+    label: 주문 전환율 (K04)
+    description: 주문 수 ÷ 세션 수. 기간·구분을 묶으면 합계의 비율(가중 평균)이 된다.
+    type: ratio
+    type_params:
+      numerator: orders
+      denominator: sessions
+  - name: aov
+    label: 객단가 (K05)
+    description: 매출 ÷ 주문 수.
+    type: ratio
+    type_params:
+      numerator: revenue
+      denominator: orders
