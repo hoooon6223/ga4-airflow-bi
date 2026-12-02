@@ -68,6 +68,11 @@ td.l { text-align: left; }
 .tiles4 { grid-template-columns: 1.4fr repeat(3, 1fr); } .tiles5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tile .label .sub { font-size: 11px; color: var(--ink-3); margin-left: 4px; }
 td .cnt { color: var(--ink-3); font-size: 11px; }
+.segbtns { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.segbtns button { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink-2); cursor: pointer; }
+.segbtns button[aria-pressed="true"] { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+.segbtns button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.js .fpanel { display: none; } .js .fpanel.on { display: block; }
 .funnel .bar { height: 22px; display: flex; gap: 2px; }
 .funnel .seg { height: 100%; border-radius: 0 4px 4px 0; background: var(--series-1); min-width: 2px; }
 .funnel .seg.direct { background: var(--series-2); }
@@ -132,7 +137,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
 
   
 
-  <div class="section-title">어제 구매 전환은 평소 범위 안인가 <span>· 화살표 = 최근 7일 평균 대비 · 비율 아래 숫자 = 분자 / 분모 건수</span></div>
+  <div class="section-title">KPI <span>· 구매 세션 전환율과 퍼널 세 단계 · 화살표 = 최근 7일 평균 대비 · 비율 아래 숫자 = 분자 / 분모 건수</span></div>
   <div class="grid tiles tiles4">
     
     <div class="card tile hero">
@@ -190,64 +195,295 @@ svg text { fill: var(--ink-3); font-size: 11px; }
   </div>
   
 
-  <div class="section-title">어디서 끊겼나 <span>· 세션이 각 단계에 도달했는지 · 비율은 앞 단계 대비</span></div>
+  <div class="section-title">퍼널 <span>· 단계별 오늘 vs 7일 평균 · 비율은 앞 단계 대비 · 버튼으로 기기·신규/재방문별 퍼널 보기</span></div>
   <div class="grid two">
     <div class="card funnel">
       <h3>퍼널 (오늘 vs 7일 평균)</h3>
+      <div class="segbtns" role="group" aria-label="퍼널 구분 선택">
+        <button type="button" data-seg="all" aria-pressed="true">전체</button><button type="button" data-seg="desktop" aria-pressed="false">데스크톱</button><button type="button" data-seg="mobile" aria-pressed="false">모바일</button><button type="button" data-seg="new" aria-pressed="false">신규</button><button type="button" data-seg="returning" aria-pressed="false">재방문</button>
+      </div>
       
-      
-      <div class="row">
-        <span>세션</span>
-        <div class="bar">
-          
-            <div class="seg" style="width:100.00%"></div>
-          
+      <div class="fpanel on" data-seg="all">
+        
+        
+        <div class="row">
+          <span>세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:100.00%"></div>
+            
+          </div>
+          <span class="n">4,593</span>
+          <span class="cmp na"></span>
         </div>
-        <span class="n">4,593</span>
-        <span class="cmp na"></span>
-      </div>
-      
-      <div class="row">
-        <span>상품 조회</span>
-        <div class="bar">
-          
-            <div class="seg" style="width:26.00%"></div>
-          
+        
+        <div class="row">
+          <span>상품 조회</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:26.00%"></div>
+            
+          </div>
+          <span class="n">1,194 (26.0%)</span>
+          <span class="cmp na">비교 불가</span>
         </div>
-        <span class="n">1,194 (26.0%)</span>
-        <span class="cmp na">비교 불가</span>
-      </div>
-      
-      <div class="row">
-        <span>결제 시작</span>
-        <div class="bar">
-          
-            <div class="seg first" style="width:4.51%" title="장바구니 담고 결제 207"></div>
-            <div class="seg direct" style="width:0.78%" title="바로 결제 36"></div>
-          
+        
+        <div class="row">
+          <span>결제 시작</span>
+          <div class="bar">
+            
+              <div class="seg first" style="width:4.51%" title="장바구니 담고 결제 207"></div>
+              <div class="seg direct" style="width:0.78%" title="바로 결제 36"></div>
+            
+          </div>
+          <span class="n">243 (20.4%)</span>
+          <span class="cmp na">비교 불가</span>
         </div>
-        <span class="n">243 (20.4%)</span>
-        <span class="cmp na">비교 불가</span>
-      </div>
-      
-      <div class="row">
-        <span>구매 세션</span>
-        <div class="bar">
-          
-            <div class="seg" style="width:2.66%"></div>
-          
+        
+        <div class="row">
+          <span>구매 세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:2.66%"></div>
+            
+          </div>
+          <span class="n">122 (50.2%)</span>
+          <span class="cmp na">비교 불가</span>
         </div>
-        <span class="n">122 (50.2%)</span>
-        <span class="cmp na">비교 불가</span>
+        
+        <div class="legend">
+          <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+          <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 14.8%</span>
+          <span>장바구니 담기율 36.1%</span>
+        </div>
+        <div class="note">구매 세션 122 &lt; 주문 134: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
       </div>
       
-      <div class="legend">
-        <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
-        <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 14.8%</span>
-        <span>장바구니 담기율 36.1%</span>
+      <div class="fpanel" data-seg="desktop">
+        
+        
+        <div class="row">
+          <span>세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:100.00%"></div>
+            
+          </div>
+          <span class="n">2,699</span>
+          <span class="cmp na"></span>
+        </div>
+        
+        <div class="row">
+          <span>상품 조회</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:26.23%"></div>
+            
+          </div>
+          <span class="n">708 (26.2%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>결제 시작</span>
+          <div class="bar">
+            
+              <div class="seg first" style="width:4.48%" title="장바구니 담고 결제 121"></div>
+              <div class="seg direct" style="width:0.74%" title="바로 결제 20"></div>
+            
+          </div>
+          <span class="n">141 (19.9%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>구매 세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:2.48%"></div>
+            
+          </div>
+          <span class="n">67 (47.5%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="legend">
+          <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+          <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 14.2%</span>
+          <span>장바구니 담기율 35.7%</span>
+        </div>
+        <div class="note">구매 세션 67 &lt; 주문 72: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
       </div>
-      <div class="note">구매 세션 122 &lt; 주문 134: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
-      <div class="note"><a href="#detail" data-tab="detail">기기·신규/재방문별 퍼널 보기 →</a></div>
+      
+      <div class="fpanel" data-seg="mobile">
+        
+        
+        <div class="row">
+          <span>세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:100.00%"></div>
+            
+          </div>
+          <span class="n">1,894</span>
+          <span class="cmp na"></span>
+        </div>
+        
+        <div class="row">
+          <span>상품 조회</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:25.66%"></div>
+            
+          </div>
+          <span class="n">486 (25.7%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>결제 시작</span>
+          <div class="bar">
+            
+              <div class="seg first" style="width:4.54%" title="장바구니 담고 결제 86"></div>
+              <div class="seg direct" style="width:0.84%" title="바로 결제 16"></div>
+            
+          </div>
+          <span class="n">102 (21.0%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>구매 세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:2.90%"></div>
+            
+          </div>
+          <span class="n">55 (53.9%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="legend">
+          <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+          <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 15.7%</span>
+          <span>장바구니 담기율 36.6%</span>
+        </div>
+        <div class="note">구매 세션 55 &lt; 주문 62: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
+      </div>
+      
+      <div class="fpanel" data-seg="new">
+        
+        
+        <div class="row">
+          <span>세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:100.00%"></div>
+            
+          </div>
+          <span class="n">3,115</span>
+          <span class="cmp na"></span>
+        </div>
+        
+        <div class="row">
+          <span>상품 조회</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:25.36%"></div>
+            
+          </div>
+          <span class="n">790 (25.4%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>결제 시작</span>
+          <div class="bar">
+            
+              <div class="seg first" style="width:3.95%" title="장바구니 담고 결제 123"></div>
+              <div class="seg direct" style="width:0.55%" title="바로 결제 17"></div>
+            
+          </div>
+          <span class="n">140 (17.7%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>구매 세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:1.83%"></div>
+            
+          </div>
+          <span class="n">57 (40.7%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="legend">
+          <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+          <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 12.1%</span>
+          <span>장바구니 담기율 33.7%</span>
+        </div>
+        <div class="note">구매 세션 57 &lt; 주문 59: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
+      </div>
+      
+      <div class="fpanel" data-seg="returning">
+        
+        
+        <div class="row">
+          <span>세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:100.00%"></div>
+            
+          </div>
+          <span class="n">1,478</span>
+          <span class="cmp na"></span>
+        </div>
+        
+        <div class="row">
+          <span>상품 조회</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:27.33%"></div>
+            
+          </div>
+          <span class="n">404 (27.3%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>결제 시작</span>
+          <div class="bar">
+            
+              <div class="seg first" style="width:5.68%" title="장바구니 담고 결제 84"></div>
+              <div class="seg direct" style="width:1.29%" title="바로 결제 19"></div>
+            
+          </div>
+          <span class="n">103 (25.5%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="row">
+          <span>구매 세션</span>
+          <div class="bar">
+            
+              <div class="seg" style="width:4.40%"></div>
+            
+          </div>
+          <span class="n">65 (63.1%)</span>
+          <span class="cmp na">비교 불가</span>
+        </div>
+        
+        <div class="legend">
+          <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+          <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 18.4%</span>
+          <span>장바구니 담기율 40.8%</span>
+        </div>
+        <div class="note">구매 세션 65 &lt; 주문 75: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
+      </div>
+      
+      <div class="note"><a href="#detail" data-tab="detail">구분별 퍼널을 한 표로 비교 →</a></div>
     </div>
 
     <div class="card">
@@ -259,7 +495,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
     </div>
   </div>
 
-  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 구매 세션 전환율 × 세션당 주문 수 × 객단가</span></div>
+  <div class="section-title">상위 지표 <span>· 매출 = 세션 × 구매 세션 전환율 × 세션당 주문 수 × 객단가</span></div>
   <div class="grid tiles tiles5">
     
     <div class="card tile">
@@ -439,7 +675,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
       
     </table>
     <div class="note">신규 = 이 브라우저의 첫 세션, 재방문 = 30분 이상 쉬었다가 같은 브라우저로 다시 온 세션 (재구매와 다름).
-      신규가 몰리면 사이트에 문제가 없어도 전체 전환율이 내려갑니다 — 신규·재방문 각각의 전환율을 같이 보세요.</div>
+</div>
   </div>
 
   <div class="grid" style="margin-top:12px">
@@ -538,7 +774,7 @@ svg text { fill: var(--ink-3); font-size: 11px; }
   </div>
   <div class="foot">
     · 주문·매출은 거래번호 기준이며, 주문 정보가 빠진 구매(평소 구매 세션의 약 4~5%) 때문에 실제보다 약 4~5% 과소 집계됩니다.<br>
-    · 매출은 세금·배송비 제외, 환불 미반영(총매출, USD). 비교 기준에서 수집 결함 구간과 차단일은 제외하며, 비교할 날이 없으면 "비교 불가"로 표시합니다.<br>
+    · 매출은 세금·배송비 제외, 환불 미반영(총매출, USD). 제외할 날짜 구간과 차단일은 비교 기준에서 제외하며, 비교할 날이 없으면 "비교 불가"로 표시합니다.<br>
     · 데이터: GA4 난독화 공개 샘플(Google Merchandise Store), 운영 기간 2020-11-30 ~ 2021-01-24.
   </div>
 </section>
@@ -558,6 +794,14 @@ svg text { fill: var(--ink-3); font-size: 11px; }
     el.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + el.dataset.tab); show(el.dataset.tab); });
   });
   show((location.hash || '#overview').slice(1));
+
+  document.querySelectorAll('.segbtns button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var card = b.closest('.funnel');
+      card.querySelectorAll('.segbtns button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      card.querySelectorAll('.fpanel').forEach(function (p) { p.classList.toggle('on', p.dataset.seg === b.dataset.seg); });
+    });
+  });
 
   var tip = document.getElementById('tip'), xh = document.getElementById('xh');
   if (!xh) return;
