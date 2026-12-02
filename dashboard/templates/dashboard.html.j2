@@ -70,39 +70,46 @@
     </div>
   {% endmacro %}
 
-  <div class="section-title">어제 구매 전환은 평소 범위 안인가 <span>· 화살표 = 최근 7일 평균 대비 · 비율 아래 숫자 = 분자 / 분모 건수</span></div>
+  <div class="section-title">KPI <span>· 구매 세션 전환율과 퍼널 세 단계 · 화살표 = 최근 7일 평균 대비 · 비율 아래 숫자 = 분자 / 분모 건수</span></div>
   <div class="grid tiles tiles4">
     {% for t in v.conv_tiles %}{{ tilecard(t) }}{% endfor %}
   </div>
   {% if v.conv_tiles[0].spark %}<div class="note">카드 아래 선은 최근 14일 추이이고, 오른쪽 끝이 오늘입니다.</div>{% endif %}
 
-  <div class="section-title">어디서 끊겼나 <span>· 세션이 각 단계에 도달했는지 · 비율은 앞 단계 대비</span></div>
+  <div class="section-title">퍼널 <span>· 단계별 오늘 vs 7일 평균 · 비율은 앞 단계 대비 · 버튼으로 기기·신규/재방문별 퍼널 보기</span></div>
   <div class="grid two">
     <div class="card funnel">
       <h3>퍼널 (오늘 vs 7일 평균)</h3>
-      {% set top = v.funnel.steps[0].n %}
-      {% for s in v.funnel.steps %}
-      <div class="row">
-        <span>{{ s.label }}</span>
-        <div class="bar">
-          {% if s.split %}
-            <div class="seg first" style="width:{{ '%.2f' % (s.split[0] / top * 100) }}%" title="장바구니 담고 결제 {{ s.split[0]|num }}"></div>
-            <div class="seg direct" style="width:{{ '%.2f' % (s.split[1] / top * 100) }}%" title="바로 결제 {{ s.split[1]|num }}"></div>
-          {% else %}
-            <div class="seg" style="width:{{ '%.2f' % (s.n / top * 100) }}%"></div>
-          {% endif %}
+      <div class="segbtns" role="group" aria-label="퍼널 구분 선택">
+        {% for f in v.funnels %}<button type="button" data-seg="{{ f.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ f.label }}</button>{% endfor %}
+      </div>
+      {% for f in v.funnels %}
+      <div class="fpanel{% if loop.first %} on{% endif %}" data-seg="{{ f.key }}">
+        {% set top = f.steps[0].n %}
+        {% for s in f.steps %}
+        <div class="row">
+          <span>{{ s.label }}</span>
+          <div class="bar">
+            {% if s.split %}
+              <div class="seg first" style="width:{{ '%.2f' % (s.split[0] / top * 100) }}%" title="장바구니 담고 결제 {{ s.split[0]|num }}"></div>
+              <div class="seg direct" style="width:{{ '%.2f' % (s.split[1] / top * 100) }}%" title="바로 결제 {{ s.split[1]|num }}"></div>
+            {% else %}
+              <div class="seg" style="width:{{ '%.2f' % (s.n / top * 100) }}%"></div>
+            {% endif %}
+          </div>
+          <span class="n">{{ s.n|num }}{% if s.rate is not none %} ({{ s.rate|pct }}){% endif %}</span>
+          <span class="cmp {{ s.dir if s.rate is not none else 'na' }}">{% if s.rate is not none and s.pp_fmt %}{{ '≈' if s.dir == 'flat' else ('▲' if s.dir == 'up' else '▼') }} {{ s.pp_fmt }} <small>평균 {{ s.base|pct }}</small>{% elif s.rate is not none %}비교 불가{% endif %}</span>
         </div>
-        <span class="n">{{ s.n|num }}{% if s.rate is not none %} ({{ s.rate|pct }}){% endif %}</span>
-        <span class="cmp {{ s.dir if s.rate is not none else 'na' }}">{% if s.rate is not none and s.pp_fmt %}{{ '≈' if s.dir == 'flat' else ('▲' if s.dir == 'up' else '▼') }} {{ s.pp_fmt }} <small>평균 {{ s.base|pct }}</small>{% elif s.rate is not none %}비교 불가{% endif %}</span>
+        {% endfor %}
+        <div class="legend">
+          <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
+          <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 {{ f.direct_share|pct }}</span>
+          <span>장바구니 담기율 {{ f.cart_rate|pct }}</span>
+        </div>
+        <div class="note">구매 세션 {{ f.steps[3].n|num }} &lt; 주문 {{ f.orders|num }}: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
       </div>
       {% endfor %}
-      <div class="legend">
-        <span><i class="sw" style="background:var(--series-1)"></i>장바구니 담고 결제</span>
-        <span><i class="sw" style="background:var(--series-2)"></i>바로 결제 {{ v.funnel.direct_share|pct }}</span>
-        <span>장바구니 담기율 {{ v.funnel.cart_rate|pct }}</span>
-      </div>
-      <div class="note">구매 세션 {{ v.funnel.steps[3].n|num }} &lt; 주문 {{ v.funnel.orders|num }}: 한 세션에서 여러 건을 주문할 수 있습니다.</div>
-      <div class="note"><a href="#detail" data-tab="detail">기기·신규/재방문별 퍼널 보기 →</a></div>
+      <div class="note"><a href="#detail" data-tab="detail">구분별 퍼널을 한 표로 비교 →</a></div>
     </div>
 
     <div class="card">
@@ -134,7 +141,7 @@
     </div>
   </div>
 
-  <div class="section-title">매출은 어떻게 됐나 <span>· 매출 = 세션 × 구매 세션 전환율 × 세션당 주문 수 × 객단가</span></div>
+  <div class="section-title">상위 지표 <span>· 매출 = 세션 × 구매 세션 전환율 × 세션당 주문 수 × 객단가</span></div>
   <div class="grid tiles tiles5">
     {% for t in v.tiles %}{{ tilecard(t) }}{% endfor %}
   </div>
@@ -198,7 +205,7 @@
       {% endfor %}
     </table>
     <div class="note">신규 = 이 브라우저의 첫 세션, 재방문 = 30분 이상 쉬었다가 같은 브라우저로 다시 온 세션 (재구매와 다름).
-      신규가 몰리면 사이트에 문제가 없어도 전체 전환율이 내려갑니다 — 신규·재방문 각각의 전환율을 같이 보세요.</div>
+</div>
   </div>
 
   <div class="grid" style="margin-top:12px">
@@ -250,7 +257,7 @@
   </div>
   <div class="foot">
     · 주문·매출은 거래번호 기준이며, 주문 정보가 빠진 구매(평소 구매 세션의 약 4~5%) 때문에 실제보다 약 4~5% 과소 집계됩니다.<br>
-    · 매출은 세금·배송비 제외, 환불 미반영(총매출, USD). 비교 기준에서 수집 결함 구간과 차단일은 제외하며, 비교할 날이 없으면 "비교 불가"로 표시합니다.<br>
+    · 매출은 세금·배송비 제외, 환불 미반영(총매출, USD). 제외할 날짜 구간과 차단일은 비교 기준에서 제외하며, 비교할 날이 없으면 "비교 불가"로 표시합니다.<br>
     · 데이터: GA4 난독화 공개 샘플(Google Merchandise Store), 운영 기간 2020-11-30 ~ 2021-01-24.
   </div>
 </section>
@@ -270,6 +277,14 @@
     el.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + el.dataset.tab); show(el.dataset.tab); });
   });
   show((location.hash || '#overview').slice(1));
+
+  document.querySelectorAll('.segbtns button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var card = b.closest('.funnel');
+      card.querySelectorAll('.segbtns button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      card.querySelectorAll('.fpanel').forEach(function (p) { p.classList.toggle('on', p.dataset.seg === b.dataset.seg); });
+    });
+  });
 
   var tip = document.getElementById('tip'), xh = document.getElementById('xh');
   if (!xh) return;

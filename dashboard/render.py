@@ -230,18 +230,12 @@ def build_view(data: dict, d: date, blocked_reason: str | None) -> dict:
                      "ps": ps_cmp(s)})
     view["segments"] = segs
 
-    cmp = {k: step_cmp(a, k, nk) for k, nk in FUNNEL_RATES}
-    view["funnel"] = {
-        "steps": [
-            {"label": "세션", "n": a["sessions"], "rate": None},
-            {"label": "상품 조회", "n": a["view_sessions"], **cmp["view_rate"]},
-            {"label": "결제 시작", "n": a["checkout_sessions"], **cmp["view_to_checkout"],
-             "split": (a["checkout_with_cart"], a["checkout_direct"])},
-            {"label": "구매 세션", "n": a["purchase_sessions"], **cmp["checkout_to_purchase"]},
-        ],
-        "direct_share": a["direct_checkout_share"], "cart_rate": a["cart_rate"],
-        "orders": a["orders"],
-    }
+    # 퍼널: 전체 + 구분별 (화면에서 버튼으로 전환)
+    view["funnels"] = [{"key": "all", "label": "전체", **funnel_view(a)}]
+    for (t, v), key, label in SEGMENT_KEYS:
+        if data["kpi"].get((t, v)):
+            view["funnels"].append({"key": key, "label": label, **funnel_view(data["kpi"][(t, v)])})
+    view["funnel"] = view["funnels"][0]
     view["trend"] = trend_svg(data["trend"])
     view["weekly"] = data["weekly"]
     return view
@@ -251,6 +245,26 @@ FUNNEL_RATES = [("view_rate", "sessions"), ("view_to_checkout", "view_sessions")
                 ("checkout_to_purchase", "checkout_sessions")]
 NUMERATORS = {"view_rate": "view_sessions", "view_to_checkout": "checkout_sessions",
               "checkout_to_purchase": "purchase_sessions"}
+
+
+SEGMENT_KEYS = [(("device", "desktop"), "desktop", "데스크톱"), (("device", "mobile"), "mobile", "모바일"),
+                (("visitor", "new"), "new", "신규"), (("visitor", "returning"), "returning", "재방문")]
+
+
+def funnel_view(row):
+    """One funnel: sessions → product view → checkout → purchase session, each step vs its 7-day rate."""
+    cmp = {k: step_cmp(row, k, nk) for k, nk in FUNNEL_RATES}
+    return {
+        "steps": [
+            {"label": "세션", "n": row["sessions"], "rate": None},
+            {"label": "상품 조회", "n": row["view_sessions"], **cmp["view_rate"]},
+            {"label": "결제 시작", "n": row["checkout_sessions"], **cmp["view_to_checkout"],
+             "split": (row["checkout_with_cart"], row["checkout_direct"])},
+            {"label": "구매 세션", "n": row["purchase_sessions"], **cmp["checkout_to_purchase"]},
+        ],
+        "direct_share": row["direct_checkout_share"], "cart_rate": row["cart_rate"],
+        "orders": row["orders"],
+    }
 
 
 def step_cmp(row, key, n_key):

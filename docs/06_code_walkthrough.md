@@ -369,14 +369,16 @@ mf query --metrics revenue --group-by metric_time__week,session_day__device_grou
 | `weekly_rows()` | [L79](../dashboard/render.py#L79) | 주간 표의 단계 전환율과 전주 대비 %p |
 | `build_view()` | [L142](../dashboard/render.py#L142) | 화면에 넣을 값 계산. 품질 판정 → 전체 상태(ok/warn/block) 결정. block이면 KPI는 만들지 않고 끝 |
 | 매출 분해 | [L197–214](../dashboard/render.py#L197) | `ln(매출 변화) = ln(세션) + ln(구매 세션 전환율) + ln(세션당 주문 수) + ln(객단가)` → 곱셈 구조를 덧셈으로 바꿔 "어느 항이 얼마나"를 정확히 나눔 |
-| `step_cmp()`, `ps_cmp()` | [L256](../dashboard/render.py#L256), [L264](../dashboard/render.py#L264) | 퍼널 단계·구매 세션 전환율의 오늘 값, 7일 평균, %p 차이, 분자/분모 건수. "떨어졌다"는 판정은 하지 않음 |
-| `tile()`, `spark()` | [L270](../dashboard/render.py#L270), [L288](../dashboard/render.py#L288) | KPI 카드 값(▲▼, 기준값, 건수)과 14일 미니 추세선 좌표 |
-| `trend_svg()` | [L311](../dashboard/render.py#L311) | 일별 구매 세션 전환율 선 차트를 SVG 좌표로 직접 계산 (차트 라이브러리 없음) |
-| `main()` | [L358](../dashboard/render.py#L358) | 인자 파싱 → 조회 → `site/days/<날짜>.html` 쓰기 → 목록 `index.html` 다시 만들기 |
+| `funnel_view()` | [L254](../dashboard/render.py#L254) | 퍼널 하나(세션 → 상품 조회 → 결제 시작 → 구매 세션)의 단계값. 전체와 구분 4개에 대해 각각 만들어 화면 버튼으로 전환 |
+| `step_cmp()`, `ps_cmp()` | [L270](../dashboard/render.py#L270), [L278](../dashboard/render.py#L278) | 퍼널 단계·구매 세션 전환율의 오늘 값, 7일 평균, %p 차이, 분자/분모 건수. "떨어졌다"는 판정은 하지 않음 |
+| `tile()`, `spark()` | [L284](../dashboard/render.py#L284), [L302](../dashboard/render.py#L302) | KPI 카드 값(▲▼, 기준값, 건수)과 14일 미니 추세선 좌표 |
+| `trend_svg()` | [L325](../dashboard/render.py#L325) | 일별 구매 세션 전환율 선 차트를 SVG 좌표로 직접 계산 (차트 라이브러리 없음) |
+| `main()` | [L372](../dashboard/render.py#L372) | 인자 파싱 → 조회 → `site/days/<날짜>.html` 쓰기 → 목록 `index.html` 다시 만들기 |
 
 템플릿 [dashboard.html.j2](../dashboard/templates/dashboard.html.j2):
 - Jinja로 숫자를 HTML에 박아 넣는다 → 브라우저는 BigQuery에 접속하지 않는다(정적 페이지).
 - 탭은 섹션 3개(`<section class="tabpage">`)를 두고, 맨 아래 작은 JS가 `data-tab` 클릭에 따라 하나만 보여 준다. 주소 `#quality`로 바로 품질 탭을 열 수 있다.
+- 개요 탭은 KPI / 퍼널 / 상위 지표 세 구역이다. 퍼널 카드는 구분별 퍼널(`funnel_view()`로 만든 5개)을 모두 HTML에 넣어 두고, 버튼(`.segbtns`)을 누르면 같은 작은 JS가 해당 패널(`.fpanel`)만 보여 준다. JS가 꺼져 있으면 다섯 개가 차례로 다 보인다.
 
 ---
 
