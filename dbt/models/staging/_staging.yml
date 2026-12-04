@@ -10,7 +10,8 @@ models:
         description: GA4 속성 시간대 기준 날짜. 파티션 키.
         tests: [not_null]
       - name: session_key
-        description: user_pseudo_id + ga_session_id. 세션 1개를 식별한다.
+        description: user_pseudo_id + ga_session_id. 세션 1개를 식별한다. 둘 중 하나가 null이면 concat 결과가 null이 되어 세션이 하나로 뭉치므로 막는다.
+        tests: [not_null]
       - name: session_number
         description: 같은 브라우저(쿠키)의 몇 번째 세션인가. 1이면 신규 세션.
       - name: device_group
